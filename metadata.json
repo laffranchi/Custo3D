@@ -1,0 +1,6 @@
+{
+  "name": "Calculadora Inteligente de Custos de Impressão 3D",
+  "description": "Ferramenta web que calcula automaticamente o custo real de impressões 3D, permitindo upload de arquivos STL ou entrada manual de parâmetros. Oferece configuração de impressoras, filamentos e parâmetros de impressão para uma estimativa precisa.",
+  "requestFramePermissions": [],
+  "prompt": ""
+}
