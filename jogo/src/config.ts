@@ -85,6 +85,10 @@ export const TOWN_UP: Upgrade[] = [
   { id: 'sweep4', name: 'Quarto gari', icon: 'broom', cost: 1200, at: TOWN, after: ['expand4'] },
 ];
 
+export const LIVES = 3;
+/** Só aparece quando um caçador morreu: contrata outro para a vaga. */
+export const REHIRE: Upgrade = { id: 'rehire', name: 'Novo caçador contratado', icon: 'hunter', cost: 120, at: [-5.4, 0], repeat: true };
+
 export type Foe = 'bear' | 'wolf' | 'boar' | 'iron' | 'white' | 'king';
 /** hp multiplica a força da horda; wall é o dano por segundo na muralha. */
 export const FOES: Record<Foe, { hp: number; sp: number; s: number; meat: number; dmg: number; wall: number; from: number; intro: string }> = {

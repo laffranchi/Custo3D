@@ -22,6 +22,15 @@ export function setRes(k: K, v: number) {
   p.el.style.display = v || k === 'cash' ? '' : 'none'; // sem carga, sem placar
   p.b.textContent = v >= 10000 ? (v / 1000).toFixed(1).replace('.', ',') + ' mil' : String(v);
 }
+let livesNow = -1;
+export function setLives(n: number, max: number) {
+  if (n === livesNow) return;
+  livesNow = n;
+  const el = $('lives');
+  if (!el.children.length) el.innerHTML = svg('heart').repeat(max);
+  [...el.children].forEach((c, i) => c.classList.toggle('off', i >= n));
+  el.setAttribute('aria-label', `${n} de ${max} vidas`);
+}
 /** Humor da vila: só aparece quando algo vai mal. */
 export function setMood(v: number) {
   let el = document.getElementById('mood');

@@ -27,7 +27,15 @@ function start(save: Save | null, level = 1) {
   game?.dispose();
   game = new Game();
   game.load(save, level);
-  game.onWin = () => setTimeout(() => {
+  const g = game;
+  g.onDeath = () => { if (g.lives > 0) persist(); else store.set(KEY, null); }; // fechar o app não devolve a vida
+  g.onLose = () => {
+    paused = true;
+    const n = Math.max(0, g.wave - Number(g.fight));
+    modal('Fim de jogo', `Suas 3 vidas acabaram. A vila resistiu a ${n} ${n === 1 ? 'horda' : 'hordas'}.`, 'Recomeçar do zero', () => { start(null); paused = false; persist(); });
+  };
+  g.onWin = () => setTimeout(() => {
+    if (g !== game || g.lives <= 0) return;
     paused = true;
     game.over = false;
     persist();
