@@ -50,7 +50,7 @@ export class Game {
   /** Chamado a cada morte, já com as vidas descontadas. */
   onDeath: () => void = () => {};
   onLose: () => void = () => {};
-  player = { x: 0, z: 3.4, ry: 0, hp: 100, hurt: 9, walk: 0, vx: 0, vz: 0, spin: 0, dead: 0, flash: 0, drop: 0 };
+  player = { x: 0, z: 3.4, ry: 0, hp: 100, hurt: 9, walk: 0, vx: 0, vz: 0, spin: 0, dead: 0, flash: 0, drop: 0, safe: 0 };
   move = { x: 0, y: 0 };
 
   wave = 0;
@@ -495,7 +495,7 @@ export class Game {
     const posts = [-5.2, 6.2, 0.6, -1.4, 2.4, -8, 4.4, -3.4];
     for (let i = 0; i < count; i++) {
       const post = posts.find(x => !this.hunters.some(h => h.post === x)) ?? 0, n = this.hunters.length;
-      this.hunters.push({ x: -1.4 + n * 0.6, z: -this.N + 4, hp: 45, cd: n * 0.2, ry: Math.PI, walk: 0, kick: 0, post });
+      this.hunters.push({ x: -1.4 + n * 0.6, z: -this.N + 4, hp: 55, cd: n * 0.2, ry: Math.PI, walk: 0, kick: 0, post });
     }
   }
   private addWorkers(kind: 'wood' | 'gem') {
@@ -515,13 +515,13 @@ export class Game {
     this.belts.set(r, { d: [], cd: 0, len });
   }
   /** Vida de um urso comum: sobe a cada horda. */
-  private get unit() { return (3 + 0.9 * this.wave + 0.14 * this.wave ** 2) * (1 + 0.45 * (this.level - 1)); }
+  private get unit() { return (3 + 0.75 * this.wave + 0.095 * this.wave ** 2) * (1 + 0.45 * (this.level - 1)); }
   private spawnBear(x = rnd(-H, H), z = -this.N - rnd(8, 10), foe: Foe = 'bear', horde = false) {
     const f = FOES[foe], hp = Math.max(1, Math.round(this.unit * f.hp)), boss = foe === 'king';
     this.bears.push({ x, z, hp, max: hp, ry: 0, s: f.s * (f.s > 1.5 ? 1 : rnd(0.9, 1.07)), cd: 0, flash: 0, seen: 0, walk: rnd(0, 6), slot: boss ? 0 : rnd(-H + 1, H - 1), foe, boss, horde, in: false, dead: 0, lunge: 0, kx: 0, kz: 0 });
   }
   private startHorde() {
-    const w = ++this.wave, n = Math.min(40, 3 + Math.round(w * 2.1)), q: Foe[] = [];
+    const w = ++this.wave, n = Math.min(40, 3 + Math.round(w * 1.8)), q: Foe[] = [];
     for (let i = 0; i < n; i++) {
       const k = Math.random();
       q.push(w >= FOES.iron.from && k < 0.2 ? 'iron' : w >= FOES.boar.from && k < 0.42 ? 'boar' : w >= FOES.wolf.from && k < 0.72 ? 'wolf' : 'bear');
@@ -680,9 +680,13 @@ export class Game {
     if (p.dead > 0) {
       p.dead -= dt;
       if (p.dead <= 0 && this.lives <= 0) { p.dead = 1e9; this.onLose(); return; }
-      if (p.dead <= 0) { p.dead = 0; p.hp = 100; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5); }
+      if (p.dead <= 0) { p.dead = 0; p.hp = 100; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5);
+        p.safe = 4; // proteção ao renascer, com os ursos próximos empurrados
+        for (const b of this.bears) { const d = dist(b, p); if (d < 5 && !b.dead) { b.x += ((b.x - p.x) / (d || 1)) * (5 - d); b.z += ((b.z - p.z) / (d || 1)) * (5 - d); } }
+      }
       return;
     }
+    p.safe = Math.max(0, p.safe - dt);
     const sp = this.has('boots') ? 8.6 : 6.7;
     // a tela é girada 45° em relação ao mundo
     const mx = (this.move.x + this.move.y) * R2, mz = (this.move.y - this.move.x) * R2;
@@ -782,8 +786,8 @@ export class Game {
         this.hitWall(b.horde ? f.wall * (1 + this.wave * 0.07) * dt : this.wave ? f.wall * 0.07 * dt : 0); // ursos soltos só arranham
       }
       if (prey && dd <= stop + 0.35 && b.lunge <= 0) { b.lunge = 0.95; prey.hp -= f.dmg; this.burst(prey.x, 1, prey.z, 4, ['#fff'], 3); if (prey.hp <= 0) this.killHunter(prey); }
-      if (hunt && dd <= stop + 0.35 && b.lunge <= -0 && b.cd < 0.1) {
-        b.lunge = 0.95; p.hp -= f.dmg; p.hurt = 0; p.flash = 1; this.shake = Math.max(this.shake, 0.3); sfx('hurt', 120); buzz(25);
+      if (hunt && !p.safe && dd <= stop + 0.35 && b.lunge <= -0 && b.cd < 0.1) {
+        b.lunge = 0.95; p.hp -= f.dmg * 0.75; p.hurt = 0; p.flash = 1; this.shake = Math.max(this.shake, 0.3); sfx('hurt', 120); buzz(25);
         if (p.hp <= 0) this.die();
       }
       b.x += b.kx * dt; b.z += b.kz * dt; b.kx *= Math.exp(-8 * dt); b.kz *= Math.exp(-8 * dt);
@@ -828,7 +832,7 @@ export class Game {
     const lvl = this.has('hgun') ? 2 : this.has('hbow') ? 1 : 0, N = this.N;
     for (const h of this.hunters) {
       h.kick = Math.max(0, h.kick - dt * 5); h.cd -= dt;
-      h.hp = Math.min(45, h.hp + dt);
+      h.hp = Math.min(55, h.hp + dt * 1.5);
       const foe = this.aim(h, 9), tx = foe && !foe.in ? clamp(foe.x * 0.35 + h.post * 0.65, -H + 1.2, H - 1.2) : h.post, tz = -N + 3.4;
       const dx = tx - h.x, dz = tz - h.z, d = Math.hypot(dx, dz);
       if (d > 0.5) { h.x += (dx / d) * 3.6 * dt; h.z += (dz / d) * 3.6 * dt; h.walk += dt * 10; }
@@ -1055,7 +1059,7 @@ export class Game {
 
     // herói
     const run = Math.min(1, Math.hypot(p.vx, p.vz) / 5), sw = Math.sin(p.walk * 1.7) * 0.85 * run;
-    this.hero.visible = !p.dead;
+    this.hero.visible = !p.dead && (!p.safe || Math.sin(this.time * 24) > -0.4); // pisca enquanto protegido
     this.hero.position.set(p.x, Math.abs(Math.cos(p.walk * 1.7)) * 0.13 * run, p.z);
     this.hero.rotation.set(0.12 * run, p.ry, 0, 'YXZ');
     this.hero.scale.set(1.12 + p.flash * 0.12, 1.12 - p.flash * 0.12 + Math.sin(t * 3) * 0.012, 1.12 + p.flash * 0.12);
@@ -1113,7 +1117,7 @@ export class Game {
       folk(this.pHunter, h.x, h.z, h.ry, h.walk);
       const gun = this.has('hgun') ? this.pGun : this.has('hbow') ? this.pXbow : this.pBow, k = 0.55 - h.kick * 0.2;
       gun.add(h.x + Math.sin(h.ry) * k + Math.cos(h.ry) * 0.18, gun === this.pXbow ? 0.8 : 1.12, h.z + Math.cos(h.ry) * k - Math.sin(h.ry) * 0.18, h.ry, gun === this.pXbow ? 0.55 : 1.15);
-      if (h.hp < 43) this.bar(h.x, 2.5, h.z, h.hp / 45, 1.1, '#58d65c');
+      if (h.hp < 53) this.bar(h.x, 2.5, h.z, h.hp / 55, 1.1, '#58d65c');
     }
     for (const w of this.helpers) if (this.seen(w.x, w.z)) {
       folk(w.job === 'sweep' ? this.pSweep : w.job === 'mason' ? this.pMason : this.pFireman, w.x, w.z, w.ry, w.walk);

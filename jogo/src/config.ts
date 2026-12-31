@@ -13,7 +13,7 @@ export const FRONT = [H, 16, 23, 30, 37];
 export const TOWER_X = [-3.2, 4.2, -7, 7.2, 0.5];
 export const CALM = 45, HORDE_MAX = 80;
 /** Resistência da muralha: madeira, pedra e ferro. */
-export const WALL_HP = [170, 480, 1500];
+export const WALL_HP = [200, 580, 1800];
 /** Quantos itens cabem nas costas: inicial e a cada mochila. */
 export const BAG = [30, 60, 110];
 export const BELTS: Record<Res, [number, number][]> = {
