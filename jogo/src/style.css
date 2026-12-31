@@ -21,9 +21,16 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #wave,#banner{position:fixed;left:50%;pointer-events:none;text-align:center}
 #wave{top:calc(var(--t) + 16px);width:112px;margin-left:-62px;font-size:18px;line-height:1}
 #wave b,#banner{-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;font-weight:400}
-#wave>i{display:block;height:11px;margin-top:4px;padding:2px;border-radius:6px;background:var(--ink)}
-#wave>i>i{display:block;height:100%;border-radius:4px;background:#ffd23e;transform-origin:left}
+#wave i{display:block;height:11px;margin-top:4px;padding:2px;border-radius:6px;background:var(--ink)}
+#wave i>i{display:block;height:100%;border-radius:4px;background:#ffd23e;transform-origin:left}
 #wave.fight>i>i{background:#ff5247}
+#wallHp{position:relative;margin-top:9px;padding-left:22px}
+#wallHp[hidden]{display:none}
+#wallHp>i{margin:0}
+#wallHp>i>i{background:#ff9a2e;transition:transform .2s}
+#wallHp u svg{position:absolute;left:-7px;top:50%;width:26px;height:26px;transform:translateY(-50%)}
+#wallHp.low>i>i{background:#ff5247}
+#wallHp.low{animation:look .4s ease-in-out infinite alternate}
 #banner{top:calc(var(--t) + 17vh);width:min(90vw,460px);transform:translateX(-50%) scale(.6);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.3,1.7,.5,1)}
 #banner.on{opacity:1;transform:translateX(-50%)}
 #banner b{display:block;font-weight:400;font-size:46px;line-height:1;color:#ffd23e;-webkit-text-stroke:9px var(--ink);paint-order:stroke fill}
@@ -100,3 +107,4 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #mTips svg{flex:none;width:36px;height:36px}
 @media(orientation:landscape) and (max-height:560px){#mTips{grid-template-columns:1fr 1fr;margin-bottom:14px}#mAlt,#mAlt2{padding:7px 16px}#ghost{bottom:42vh}}
 @media(orientation:landscape) and (max-height:560px){#tip.ask{width:min(calc(100vw - 24px),560px)}#tOk{flex:none;margin:0 0 0 auto;padding:0 22px;min-height:44px}#tip.ask div{flex-basis:60%}}
+@media(orientation:landscape){#banner{top:max(calc(var(--t) + 17vh),calc(var(--t) + 92px))}}

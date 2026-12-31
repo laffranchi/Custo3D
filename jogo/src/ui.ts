@@ -90,14 +90,22 @@ export function modal(o: Screen) {
   $('mGo').onclick = close(o.go); $('mAlt').onclick = close(o.onAlt); $('mAlt2').onclick = close(o.onAlt2);
 }
 /** Faixa única no topo: conta o tempo até a horda e, durante ela, quanto falta vencer. */
-export function waveBar(show: boolean, n = 0, k = 0, fight = false, last = false) {
+export function waveBar(show: boolean, n = 0, k = 0, fight = false, last = false, wall = 1) {
   const el = $('wave');
   el.hidden = !show;
   if (!show) return;
   const t = last ? 'Batalha final' : 'Horda ' + n;
   if (el.firstElementChild!.textContent !== t) el.firstElementChild!.textContent = t;
   el.classList.toggle('fight', fight);
-  (el.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+  (el.children[1].firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+  // saúde da muralha: aparece abaixo de 50% e some com folga, para não piscar no limite
+  const w = $('wallHp');
+  if (w.hidden ? wall < 0.5 : wall > 0.55) w.hidden = !w.hidden;
+  if (w.hidden) return;
+  if (!w.firstElementChild!.childElementCount) w.firstElementChild!.innerHTML = svg('wall');
+  w.classList.toggle('low', wall < 0.25);
+  w.ariaLabel = `Muralha: ${Math.round(wall * 100)}%`;
+  (w.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, wall)).toFixed(3)})`;
 }
 let bannerT = 0;
 export function banner(title: string, sub: string) {

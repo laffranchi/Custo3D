@@ -1387,7 +1387,7 @@ export class Game {
     setLives(this.lives, LIVES);
     setMood(this.has('base') ? this.mood : 1);
     alarm(this.has('base') && !this.over && (this.broken || this.wall < 0.4 || this.bears.some(b => b.in && !b.dead)));
-    waveBar(this.has('base'), this.fight ? this.wave : this.wave + 1, this.fight ? left / this.hordeSize : 1 - this.waveT / CALM, this.fight, this.last);
+    waveBar(this.has('base'), this.fight ? this.wave : this.wave + 1, this.fight ? left / this.hordeSize : 1 - this.waveT / CALM, this.fight, this.last, this.wall);
     const p = this.player, card = p.dead || this.over ? undefined : this.pads.filter(q => q.pop > 0.5 && Math.hypot(this.at(q.u)[0] - p.x, this.at(q.u)[1] - p.z) < 2.9).sort((a, b) => Math.hypot(this.at(a.u)[0] - p.x, this.at(a.u)[1] - p.z) - Math.hypot(this.at(b.u)[0] - p.x, this.at(b.u)[1] - p.z))[0];
     const l = this.teach;
     tip(l && !this.over ? { icon: l.icon, part: l.part, text: this.praise && !l.read ? 'Muito bem!' : this.explain || l.read ? l.why! : l.text(this), n: this.lesson, of: LESSONS.length, ask: this.explain || !!l.read, bar: !!l.bar } : null);

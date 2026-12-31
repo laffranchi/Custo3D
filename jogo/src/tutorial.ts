@@ -62,7 +62,7 @@ export const LESSONS: Lesson[] = [
   { part: DEFEND, icon: 'wall', bar: true, horde: true, show: g => [0, -g.N], why: 'A barra no topo da tela mostra quando a horda chega. Se a muralha cair, você perde uma vida.',
     text: () => 'Prepare-se: fique perto desta muralha.', aim: g => [0, -g.N + 1.6], done: g => g.fight, start: g => { g.waveT = 7; } },
   { part: DEFEND, icon: 'axe', horde: true, rest: 2.6, text: () => 'A horda chegou! Acerte os animais por cima da cerca até acabar.', aim: g => g.huntSpot(), done: g => !g.fight, start: g => { if (!g.fight) g.waveT = 0; } },
-  { part: DEFEND, icon: 'hammer', show: g => [0, -g.N], why: 'A muralha se desgasta com os ataques. Você conserta com a lenha das suas costas.',
+  { part: DEFEND, icon: 'hammer', bar: true, show: g => [0, -g.N], why: 'A muralha está fraca! A barra no topo mostra a saúde dela. Conserte com a lenha das suas costas.',
     text: g => `Chegue perto da muralha com lenha. Conserto: ${Math.round(g.wall * 100)}%`, aim: g => g.carry.wood ? [0, -g.N + 1.6] : null, done: g => g.wall > 0.94,
     start: g => { g.bears = []; g.give('wood', 20); g.sides[0].hp = 0.45; g.sides[0].calm = -90; } },
 
