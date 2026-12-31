@@ -51,6 +51,17 @@ const soundBtn = $('sound');
 const setSound = (on: boolean) => { audio.on = on; soundBtn.innerHTML = svg(on ? 'sound' : 'mute'); soundBtn.setAttribute('aria-pressed', String(on)); store.set(KEY + '-som', on); };
 soundBtn.onclick = () => { unlock(); setSound(!audio.on); };
 
+const play = () => { unlock(); paused = false; last = performance.now(); };
+/** Pede confirmação antes de apagar o progresso; desistir volta à tela anterior. */
+const askRestart = (back: () => void) => modal('Recomeçar?', 'Você perde a vila, as melhorias e todo o progresso. Não dá para desfazer.',
+  'Não, voltar', back, 'Sim, apagar e recomeçar', () => { start(null); persist(); play(); });
+function pauseMenu() {
+  paused = true; persist();
+  modal('Pausa', `Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, 'Continuar', play, 'Recomeçar do zero', () => askRestart(pauseMenu));
+}
+$('pause').innerHTML = svg('pause');
+$('pause').onclick = () => { if (!paused && !game.over) pauseMenu(); };
+
 let last = 0, slow = 0, frames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -78,7 +89,8 @@ async function boot() {
   addEventListener('pagehide', persist);
   setInterval(() => { if (!paused) persist(); }, 4000);
   bindInput(canvas, unlock);
-  modal('Lenha & Brasa', save ? `Sua vila na floresta ${save.level} está esperando.` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.', save ? 'Continuar' : 'Jogar', () => { unlock(); paused = false; last = performance.now(); });
+  const home = () => modal('Lenha & Brasa', save ? `Sua vila na floresta ${save.level} está esperando.` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.', save ? 'Continuar' : 'Jogar', play, save ? 'Recomeçar do zero' : undefined, () => askRestart(home));
+  home();
   if (import.meta.env.DEV) Object.assign(window, { __g: () => game, __pause: (v: boolean) => { paused = v; }, __render: () => { game.draw(0.016); renderer.render(game.scene, game.camera); } });
   requestAnimationFrame(frame);
 }
