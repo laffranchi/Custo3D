@@ -22,6 +22,20 @@ export function setRes(k: K, v: number) {
   p.el.style.display = v || k === 'cash' ? '' : 'none'; // sem carga, sem placar
   p.b.textContent = v >= 10000 ? (v / 1000).toFixed(1).replace('.', ',') + ' mil' : String(v);
 }
+/** Humor da vila: só aparece quando algo vai mal. */
+export function setMood(v: number) {
+  let el = document.getElementById('mood');
+  if (!el) {
+    if (v > 0.92) return;
+    el = document.createElement('div'); el.id = 'mood'; el.className = 'pill'; el.style.order = '9';
+    el.innerHTML = svg('broom') + '<b></b>'; $('res').append(el);
+  }
+  el.style.display = v > 0.92 ? 'none' : '';
+  const t = Math.round(v * 100) + '%';
+  if (el.lastElementChild!.textContent !== t) el.lastElementChild!.textContent = t;
+  el.classList.toggle('bad', v < 0.7);
+}
+export const alarm = (on: boolean) => $('alarm').classList.toggle('on', on);
 let hintNow = '';
 export function hint(t: string) {
   if (t === hintNow) return;

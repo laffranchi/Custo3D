@@ -176,6 +176,23 @@ export const houseGeo = (wall: string, roof: string) => merge([
   part(box(0.5, 0.45, 0.12, 0.05), '#bfe9ff', { p: [-0.55, 0.85, 1.05] }),
   part(box(0.4, 0.9, 0.4, 0.05), '#8a8fa4', { p: [-0.7, 2.3, -0.5] }),
 ]);
+export const wellGeo = () => merge([
+  part(cyl(0.95, 1, 0.8, 12), '#8a8fa4', { p: [0, 0.4, 0], top: '#b9bdcd' }),
+  part(cyl(0.72, 0.72, 0.82, 12), '#3fa4e6', { p: [0, 0.41, 0] }),
+  ...[1, -1].map(s => part(box(0.16, 1.7, 0.16, 0.04), '#8c5233', { p: [s * 0.85, 1.1, 0] })),
+  ...[1, -1].map(s => part(box(2.3, 0.14, 0.95, 0.05), '#3f78b5', { p: [0, 2.05, s * 0.36], r: [s * 0.6, 0, 0] })),
+]);
+export const trashGeo = () => merge([
+  part(ball(0.32, 9, 7), '#6a5a80', { p: [0, 0.24, 0], s: [1, 0.85, 1], top: '#8d7aa6' }),
+  part(new THREE.ConeGeometry(0.12, 0.22, 6), '#8d7aa6', { p: [0, 0.55, 0], r: [PI, 0, 0] }),
+  part(cyl(0.05, 0.05, 0.5, 6), '#fff4e0', { p: [0.35, 0.09, 0.22], r: [0, 0.7, PI / 2] }),
+  ...[1, -1].map(s => part(ball(0.09, 6, 5), '#fff4e0', { p: [0.35 + s * 0.19, 0.1, 0.22 - s * 0.16] })),
+  part(box(0.24, 0.2, 0.2, 0.04), '#e8a23c', { p: [-0.32, 0.1, 0.24], r: [0, 0.5, 0.2] }),
+]);
+export const broomGeo = () => merge([
+  part(cyl(0.045, 0.045, 1.4, 6), '#8a4f2c', { p: [0, 0.35, 0] }),
+  part(box(0.5, 0.34, 0.2, 0.06), '#ffcb52', { p: [0, -0.45, 0] }),
+]);
 export const barracksGeo = () => merge([
   part(new THREE.ConeGeometry(1.7, 2.3, 8), '#2f7d5a', { p: [0, 1.25, 0], top: '#5cc48d' }),
   part(new THREE.ConeGeometry(0.55, 1.35, 3), '#2b3b3a', { p: [0, 0.62, 1.12], r: [-0.55, PI, 0] }),

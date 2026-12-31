@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import * as A from './models';
 import { Pool, solid } from './models';
-import { ARMY_UP, BELTS, CALM, CASH, ECONOMY, FIRE, FOES, FRONT, GATE_W, GATE_Z, H, HORDE_MAX, LANE, MINE, PILE, PRICE, RES, TOWER_X, type Foe, type Res, type Upgrade } from './config';
+import { ARMY_UP, BAG, BELTS, CALM, CASH, ECONOMY, FIRE, FOES, FRONT, GATE_W, GATE_Z, H, HORDE_MAX, LANE, MINE, PILE, PRICE, RES, TOWER_X, TOWN_UP, WALL_HP, type Foe, type Res, type Upgrade } from './config';
 import { images, svg } from './icons';
-import { $, banner, hint, setRes, waveBar } from './ui';
+import { $, alarm, banner, hint, setMood, setRes, waveBar } from './ui';
 import { buzz, sfx } from './audio';
 
 type Kind = Res | 'cash';
@@ -16,18 +16,21 @@ interface Client extends Vec { res: Res; need: number; got: number; cd: number; 
 interface Worker extends Vec { kind: 'wood' | 'gem'; target: Target | null; t: number; ry: number; walk: number }
 interface Tower { x: number; z: number; cd: number; head: THREE.Mesh; gun: string; root: THREE.Group; kick: number }
 interface Hunter extends Vec { hp: number; ko: number; cd: number; ry: number; walk: number; kick: number; post: number }
+interface House { x: number; z: number; r: number; mesh: THREE.Mesh; home: boolean; burn: number; water: number; ruin: boolean; wood: number }
+interface Helper extends Vec { job: 'sweep' | 'mason' | 'fire'; t: number; ry: number; walk: number }
 interface Bolt { x: number; y: number; z: number; b: Bear; dmg: number; kind: 'bolt' | 'fire' | 'ball'; splash: number }
 interface Chip { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number; c: string; g: number }
 interface Pad { u: Upgrade; cost: number; paid: number; group: THREE.Group; fill: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: number; pop: number }
 
-export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number }
+export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number; sold?: Record<Res, number>; trash?: number }
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const turn = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, t);
 const zero = (): Record<Res, number> => ({ wood: 0, meat: 0, gem: 0 });
-const WORLD = 27, EDGE = 53;
+const charred = A.toon.clone(); charred.color.set('#5a5262');
+const WORLD = 27, EDGE = 48, NORTH = 72;
 const CAM = new THREE.Vector3(1, 1.32, 1).normalize();
 const R2 = Math.SQRT1_2;
 
@@ -47,7 +50,7 @@ export class Game {
   move = { x: 0, y: 0 };
 
   wave = 0;
-  waveT = CALM; // contagem até a horda; durante ela, tempo restante
+  waveT = 60; // contagem até a horda; durante ela, tempo restante
   fight = false;
   ranks: Record<string, number> = {};
   wall = 1; // saúde da muralha, de 0 a 1
@@ -57,7 +60,16 @@ export class Game {
   private hunters: Hunter[] = [];
   private wallCalm = 9;
   private frontG = new THREE.Group();
-  private houses: { x: number; z: number; r: number }[] = [];
+  private houses: House[] = [];
+  private helpers: Helper[] = [];
+  private trash: (Vec & { ry: number })[] = [];
+  private trashCd = 6;
+  private fireCd = 40;
+  private sold = zero(); // vendas recentes, que definem o preço
+  demand: Record<Res, number> = { wood: 1, meat: 1, gem: 1 };
+  private idle = 0; // tempo com dinheiro para melhorar sem comprar
+  private fullCd = 0;
+  private warned = false;
   private sun = new THREE.DirectionalLight('#fff1d6', 2.5);
   private focus = new THREE.Vector3(0, 0, 2);
   private shake = 0;
@@ -82,7 +94,7 @@ export class Game {
   private hero = new THREE.Group();
   private limbs: THREE.Object3D[] = [];
   private vila = new THREE.Group();
-  private north!: THREE.Mesh; private pWolf: Pool; private pBoar: Pool; private pArmor: Pool; private pHunter: Pool; private pBow: Pool; private pXbow: Pool; private pGun: Pool; private pShot: Pool;
+  private north!: THREE.Mesh; private pWolf: Pool; private pBoar: Pool; private pArmor: Pool; private pHunter: Pool; private pBow: Pool; private pXbow: Pool; private pGun: Pool; private pShot: Pool; private pSweep: Pool; private pMason: Pool; private pFireman: Pool; private pTrash: Pool; private pBroom: Pool;
   private gates: { g: THREE.Object3D; s: number; side: number }[] = [];
   private mina = new THREE.Group();
   private arrow!: THREE.Mesh;
@@ -91,7 +103,7 @@ export class Game {
   private pTree: Pool; private pStump: Pool; private pCrystal: Pool; private pBear: Pool; private pLeg: Pool; private pCrown: Pool;
   private pFolk: Pool[]; private pJack: Pool; private pMiner: Pool; private pFoot: Pool; private pAxe: Pool; private pBolt: Pool; private pChip: Pool;
   private pBarBg: Pool; private pBar: Pool;
-  private bubbles: Partial<Record<Res, { el: HTMLElement; b: HTMLElement; v: number }>> = {};
+  private bubbles: Partial<Record<Res, { el: HTMLElement; b: HTMLElement; e: HTMLElement; v: string }>> = {};
   private pops: { el: HTMLElement; x: number; y: number; z: number; t: number }[] = [];
   private view = { w: 1, h: 1, hw: 7, hh: 14 };
   goalText = '';
@@ -123,13 +135,18 @@ export class Game {
     this.pBow = new Pool(s, A.bowGeo(), 8, { outline: 0.03 });
     this.pXbow = new Pool(s, A.crossbowGeo(), 8);
     this.pGun = new Pool(s, A.gunGeo(), 8, { outline: 0.035 });
+    this.pSweep = new Pool(s, A.folkGeo('#ff8a1f', 'palha', '#84d95a'), 4);
+    this.pMason = new Pool(s, A.folkGeo('#b98a5a', 'capacete', '#ffd23e'), 2);
+    this.pFireman = new Pool(s, A.folkGeo('#e23b3b', 'capacete', '#e23b3b'), 2);
+    this.pTrash = new Pool(s, A.trashGeo(), 50, { outline: 0.035 });
+    this.pBroom = new Pool(s, A.broomGeo(), 4, { outline: 0.03 });
     this.pShot = new Pool(s, A.shotGeo(), 30, { outline: 0.03 });
     this.pCrown = new Pool(s, A.crownGeo(), 4);
     this.pFolk = [A.folkGeo('#3f78b5', 'palha', '#f3d27a'), A.folkGeo('#8d5bb0', 'capuz', '#6f4394'), A.folkGeo('#d9823b', 'palha', '#e9bf62'), A.folkGeo('#3c9a8c', 'capuz', '#2a7367')].map(g => new Pool(s, g, 24));
     this.pJack = new Pool(s, A.folkGeo('#c92f36', 'capuz', '#157a73'), 6);
     this.pMiner = new Pool(s, A.folkGeo('#4a5a7a', 'capacete', '#ffb52e'), 6);
     this.pFoot = new Pool(s, A.smallLegGeo(), 90, { outline: 0.03 });
-    this.pAxe = new Pool(s, A.axeGeo(), 14, { outline: 0.035 });
+    this.pAxe = new Pool(s, A.axeGeo(), 18, { outline: 0.035 });
     this.pBolt = new Pool(s, A.boltGeo(), 40, { outline: 0.03 });
     const flat = (color = '#fff') => new THREE.MeshBasicMaterial({ color });
     this.pChip = new Pool(s, new THREE.IcosahedronGeometry(0.5, 0), 500, { outline: 0, mat: flat(), shadow: false, tint: true });
@@ -154,9 +171,9 @@ export class Game {
     g.fillStyle = '#97d862'; g.fillRect(0, 0, 128, 128);
     g.fillStyle = '#8fd15c'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64);
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(EDGE / 2, EDGE / 2); t.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(EDGE * 2.6, EDGE * 2.6), new THREE.MeshLambertMaterial({ map: t }));
-    t.repeat.set(EDGE * 2.6 / 4, EDGE * 2.6 / 4);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshLambertMaterial({ map: t }));
+    t.repeat.set(60, 60);
     m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
     this.scene.add(m);
   }
@@ -213,13 +230,17 @@ export class Game {
     this.north.position.z = 0;
     g.add(this.north);
     for (const sx of [-1, 1]) g.add(wall([sx * h, -N + 0.7], [sx * h, GATE_Z - GATE_W]));
-    const put = (geo: THREE.BufferGeometry, x: number, z: number, r: number) => { const m = solid(geo); m.position.set(x, 0, z); g.add(m); this.houses.push({ x, z, r }); return m; };
-    if (this.has('expand1')) { put(A.barracksGeo(), 6.6, -10.6, 1.9); put(A.houseGeo('#fff0d6', '#c94f43'), -6.4, -11.2, 1.75); }
-    if (this.has('expand2')) { put(A.houseGeo('#e6f0ff', '#3f78b5'), -6.4, -16.6, 1.75); put(A.houseGeo('#fff0d6', '#d9823b'), 6.4, -16.6, 1.75); }
+    const put = (geo: THREE.BufferGeometry, x: number, z: number, r: number, home = true) => { const m = solid(geo); m.position.set(x, 0, z); g.add(m); this.houses.push({ x, z, r, mesh: m, home, burn: 0, water: 0, ruin: false, wood: 0 }); };
+    const n = this.size, walls = ['#fff0d6', '#e6f0ff', '#ffe3dc', '#f0ffe6'], roofs = ['#c94f43', '#3f78b5', '#d9823b', '#8d5bb0', '#2a8f84'];
+    if (n > 0) put(A.barracksGeo(), 6.6, -10.6, 1.9, false);
+    if (n > 1) put(A.wellGeo(), 2, -13, 1.1, false);
+    const spots = [[[-6.4, -11.2]], [[-6.4, -16.6], [6.4, -16.6]], [[-6.4, -22.4], [6.4, -22.4], [-1.6, -19.4]], [[-6.4, -28.8], [6.4, -28.8], [2.2, -25.6]]];
+    let i = 0;
+    for (const l of spots.slice(0, n)) for (const [x, z] of l) { put(A.houseGeo(walls[i % 4], roofs[i % 5]), x, z, 1.75); i++; }
   }
   private inMine = (p: Vec, m = 0) => p.x > MINE.x0 - m && p.x < MINE.x1 + m && p.z > MINE.z0 - m && p.z < MINE.z1 + m;
   private buildForest() {
-    for (let gx = -EDGE; gx <= EDGE; gx += 2.15) for (let gz = -EDGE; gz <= EDGE; gz += 2.15) {
+    for (let gx = -EDGE; gx <= EDGE; gx += 2.15) for (let gz = -NORTH; gz <= EDGE; gz += 2.15) {
       const x = gx + rnd(-0.55, 0.55), z = gz + rnd(-0.55, 0.55);
       if (Math.abs(x) < H + 2.2 && Math.abs(z) < H + 1.2) continue; // clareira da vila
       if (z < -H && z > -this.N - 9.5 && Math.abs(x) < H + 2.5) continue; // campo dos ursos
@@ -236,7 +257,14 @@ export class Game {
   // ---------- estado ----------
   has = (id: string) => this.owned.has(id);
   /** Distância do centro até a muralha norte. */
-  get N() { return FRONT[Number(this.has('expand1')) + Number(this.has('expand2'))]; }
+  get N() { return FRONT[this.size]; }
+  /** Quantas expansões a vila já teve. */
+  get size() { return [1, 2, 3, 4].filter(i => this.has('expand' + i)).length; }
+  get bag() { return BAG[Number(this.has('bag')) + Number(this.has('bag2'))]; }
+  get held() { return this.carry.wood + this.carry.meat + this.carry.gem; }
+  /** Sujeira e casas destruídas espantam clientes e derrubam os preços. */
+  get mood() { return Math.max(0.35, 1 - this.trash.length * 0.016 - this.houses.filter(h => h.ruin).length * 0.12); }
+  price = (r: Res) => PRICE[r] * this.mult * this.demand[r] * this.mood;
   get wallLevel() { return this.has('wall3') ? 3 : this.has('wall2') ? 2 : 1; }
   get army() { return 1 + 0.2 * (this.ranks.forge ?? 0); }
   get mult() { return (1 + 0.25 * (this.level - 1)) * (1 + 0.15 * (this.ranks.market ?? 0)); }
@@ -245,7 +273,7 @@ export class Game {
     const back = zero(); // o que está em trânsito volta para a pilha de origem
     for (const [r, b] of this.belts) back[r] += b.d.length;
     for (const g of this.ground) back[g.k]++;
-    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.wall };
+    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.wall, sold: { ...this.sold }, trash: this.trash.length };
   }
   load(s: Save | null, level = 1) {
     this.level = s?.level ?? level;
@@ -255,12 +283,14 @@ export class Game {
       this.paid = { ...s.paid };
       for (const id of s.owned) if (id !== 'boss') this.owned.add(id);
       delete this.paid.boss;
-      this.wave = s.wave ?? 0; this.ranks = { ...s.ranks }; this.wall = Math.max(0.3, s.wall ?? 1);
+      this.wave = s.wave ?? 0; this.ranks = { ...s.ranks }; this.wall = Math.max(0.3, s.wall ?? 1); this.sold = { ...zero(), ...s.sold };
     }
     this.buildFront(); this.clearField();
+    for (let i = 0; i < (s?.trash ?? 0); i++) this.litter();
+    for (const u of TOWN_UP) if (this.has(u.id)) this.addHelper(u.id);
     this.vila.visible = this.has('base');
     for (let i = 0; i < 5; i++) if (this.has('tower' + (i + 1))) this.addTower(i);
-    for (const id of ['hunters', 'hunters2', 'hunters3']) if (this.has(id)) this.addHunters();
+    for (const id of ['hunters', 'hunters2', 'hunters3', 'hunters4']) if (this.has(id)) this.addHunters();
     if (this.has('jacks')) this.addWorkers('wood');
     if (this.has('miners')) this.addWorkers('gem');
     if (this.has('mine')) this.openMine();
@@ -278,7 +308,7 @@ export class Game {
   }
   private refreshPads() {
     const next = (l: Upgrade[]) => { const u = l.find(o => o.repeat || !this.has(o.id)); return u && (u.after ?? []).every(this.has) ? [u] : []; };
-    const open = this.has('base') ? [...next(ECONOMY), ...next(ARMY_UP)] : [ECONOMY[0]];
+    const open = this.has('base') ? [...next(ECONOMY), ...next(ARMY_UP), ...next(TOWN_UP)] : [ECONOMY[0]];
     for (const p of [...this.pads]) if (!open.includes(p.u)) { this.scene.remove(p.group); p.tex.dispose(); this.pads.splice(this.pads.indexOf(p), 1); }
     for (const u of open) if (!this.pads.some(p => p.u === u)) this.addPad(u);
   }
@@ -332,6 +362,7 @@ export class Game {
     }
     if (u.id.startsWith('tower')) { this.addTower(Number(u.id[5]) - 1); this.pop3(this.towers[this.towers.length - 1].root); }
     if (u.id.startsWith('hunters')) this.addHunters();
+    if (TOWN_UP.includes(u)) this.addHelper(u.id);
     if (u.id.startsWith('wall') || u.id.startsWith('expand')) {
       this.wall = 1; this.broken = false; this.buildFront(); this.clearField(); this.shake = 0.9;
       this.frontG.children.forEach((c, i) => { if (i > 1) this.pop3(c, i * 0.07); });
@@ -367,8 +398,94 @@ export class Game {
     if (gun === 'ball' && t.gun !== 'ball') { const h = solid(A.cannonGeo()); h.position.copy(t.head.position); h.rotation.y = t.head.rotation.y; t.root.remove(t.head); t.root.add(h); t.head = h; }
     t.gun = gun;
   }
+  private addHelper(id: string) {
+    this.helpers.push({ job: id.startsWith('sweep') ? 'sweep' : id.startsWith('mason') ? 'mason' : 'fire', x: rnd(-3, 1), z: -10, t: 0, ry: 0, walk: 0 });
+  }
+  private litter() {
+    if (this.trash.length >= 45) return;
+    for (let k = 0; k < 8; k++) {
+      const q = { x: rnd(-H + 1.2, H - 1.2), z: rnd(-this.N + 3, H - 3), ry: rnd(0, 6) };
+      if (this.houses.some(h => dist(h, q) < h.r + 0.5) || dist(q, { x: FIRE[0], z: FIRE[1] }) < 1.8 || this.pads.some(o => Math.hypot(this.at(o.u)[0] - q.x, this.at(o.u)[1] - q.z) < 1.9)) continue;
+      this.trash.push(q); return;
+    }
+  }
+  private ruin(h: House, on: boolean) {
+    h.ruin = on; h.burn = 0; h.water = 0; h.wood = 0;
+    h.mesh.material = on ? charred : A.toon;
+    if (on) { h.mesh.scale.set(1, 0.45, 1); this.burst(h.x, 1, h.z, 24, ['#3a3440', '#8a8fa4', '#ff8a1f'], 6, 0.5); this.shake = 0.7; banner('Casa destruída!', 'Leve lenha até ela para reconstruir'); }
+    else { this.pop3(h.mesh); this.burst(h.x, 1.5, h.z, 24, ['#ffd23e', '#fff'], 6); sfx('up'); }
+  }
+  /** Lixo, incêndios e a equipe que cuida disso. */
+  private stepTown(dt: number) {
+    const n = this.size, p = this.player;
+    // oferta e procura: quem vende muito do mesmo derruba o preço
+    const lanes = this.lanes(), total = lanes.reduce((a, r) => a + this.sold[r] + 7, 0);
+    for (const r of RES) {
+      this.sold[r] *= Math.exp(-dt / 55);
+      const share = ((this.sold[r] + 7) / total) * lanes.length;
+      this.demand[r] += (clamp(1.75 - 0.75 * share, 0.3, 1.75) - this.demand[r]) * Math.min(1, dt * 0.8);
+    }
+    if (!n) return;
+    if ((this.trashCd -= dt) <= 0) { this.trashCd = rnd(5.5, 8.5) / n; this.litter(); }
+    for (let i = this.trash.length - 1; i >= 0; i--) if (!p.dead && dist(this.trash[i], p) < 1.3) { const q = this.trash[i]; this.trash.splice(i, 1); this.burst(q.x, 0.4, q.z, 6, ['#8d7aa6', '#fff'], 3); sfx('drop'); }
+    if (n > 1 && (this.fireCd -= dt) <= 0) {
+      this.fireCd = rnd(60, 95) / (n - 1) ** 0.6;
+      const l = this.houses.filter(h => h.home && !h.ruin && !h.burn);
+      if (l.length) { l[(Math.random() * l.length) | 0].burn = 0.01; banner('Incêndio na vila!', 'Fique perto da casa para apagar'); sfx('hurt'); }
+    }
+    for (const h of this.houses) {
+      const near = !p.dead && dist(h, p) < h.r + 1.6;
+      if (h.burn) {
+        h.burn += dt;
+        if (Math.random() < dt * 26) this.chips.push({ x: h.x + rnd(-1, 1), y: rnd(1.2, 2.6), z: h.z + rnd(-1, 1), vx: 0, vy: rnd(1.5, 3), vz: 0, t: 0, life: rnd(0.5, 0.9), s: rnd(0.5, 1.1), c: ['#ffd23e', '#ff8a1f', '#ff5a1f', '#4a4450'][(Math.random() * 4) | 0], g: 0 });
+        if (near) this.splash(p, h, dt);
+        if (h.water > 2) { h.burn = 0; h.water = 0; sfx('up'); this.say('Fogo apagado!', h.x, 3.4, h.z, true); }
+        else if (h.burn > 32) this.ruin(h, true);
+      } else if (h.ruin && near && this.carry.wood > 0 && (p.drop -= dt) <= 0) {
+        p.drop = 0.08; this.carry.wood--; this.stackShown.wood = Math.min(this.stackShown.wood, this.carry.wood);
+        this.fly('wood', [p.x, 1.4, p.z], () => [h.x, 1, h.z], undefined, 0.25); sfx('chop');
+        if (++h.wood >= 12) this.ruin(h, false);
+      }
+    }
+    for (const w of this.helpers) this.stepHelper(w, dt);
+  }
+  private splash(from: Vec, h: House, dt: number) {
+    h.water += dt;
+    if (Math.random() < dt * 30) { const d = dist(from, h) || 1; this.chips.push({ x: from.x, y: 1.3, z: from.z, vx: ((h.x - from.x) / d) * 5, vy: 5, vz: ((h.z - from.z) / d) * 5, t: 0, life: 0.6, s: 0.28, c: Math.random() < 0.5 ? '#4ab8ff' : '#d6f3ff', g: 13 }); }
+  }
+  private stepHelper(w: Helper, dt: number) {
+    const go = (x: number, z: number, stop: number) => {
+      const dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz);
+      if (d > 0.1) w.ry = turn(w.ry, Math.atan2(dx, dz), dt * 9);
+      if (d <= stop) return true;
+      const s = w.job === 'fire' ? 5.4 : 3.8; w.x += (dx / d) * s * dt; w.z += (dz / d) * s * dt; w.walk += dt * 11;
+      for (const h of this.houses) this.circle(w, h.x, h.z, h.r + 0.25);
+      return false;
+    };
+    const near = <T extends Vec>(l: T[]) => l.reduce<T | null>((a, b) => (!a || dist(w, b) < dist(w, a) ? b : a), null);
+    if (w.job === 'sweep') {
+      const mates = this.helpers.filter(o => o.job === 'sweep'), k = mates.indexOf(w);
+      const q = near(this.trash.filter((_, i) => mates.length < 2 || this.trash.length < mates.length || i % mates.length === k));
+      if (!q) { go(-3 + k * 1.5, -9.5, 0.5); return; }
+      if (go(q.x, q.z, 0.8) && (w.t += dt) > 0.7) { w.t = 0; this.trash.splice(this.trash.indexOf(q), 1); this.burst(q.x, 0.4, q.z, 6, ['#8d7aa6', '#fff'], 3); }
+    } else if (w.job === 'fire') {
+      const h = near(this.houses.filter(o => o.burn > 0));
+      if (!h) { go(2 + (this.helpers.indexOf(w) % 2) * 1.4 - 0.7, -11.2, 0.4); return; }
+      if (go(h.x, h.z, h.r + 1.2)) this.splash(w, h, dt);
+    } else { // pedreiro gasta a lenha da pilha
+      const ruin = near(this.houses.filter(o => o.ruin)), post = this.helpers.indexOf(w) % 2 ? -2 : 3;
+      const wall = this.wall < 0.97;
+      if (!wall && !ruin) { go(post, -this.N + 4.6, 0.5); return; }
+      const there = wall ? go(post, -this.N + 1.1, 0.7) : go(ruin!.x, ruin!.z, ruin!.r + 0.9);
+      if (!there || this.pile.wood <= 0 || (w.t += dt) < 0.45) return;
+      w.t = 0; this.pile.wood--; sfx('chop');
+      if (wall) { this.mend(); this.burst(w.x, 0.9, -this.N + 0.4, 4, ['#fff', '#e39a68'], 3); }
+      else { this.burst(ruin!.x, 1, ruin!.z, 4, ['#fff', '#e39a68'], 4); if (++ruin!.wood >= 12) this.ruin(ruin!, false); }
+    }
+  }
+  private mend() { this.wall = Math.min(1, this.wall + 14 / this.wallMax + 0.008); }
   private addHunters() {
-    for (let i = 0; i < 2; i++) { const n = this.hunters.length; this.hunters.push({ x: -1.4 + n * 0.7, z: -this.N + 4, hp: 60, ko: 0, cd: n * 0.2, ry: Math.PI, walk: 0, kick: 0, post: [-5.2, 6.2, 0.6, -1.4, 2.4, -8][n] ?? 0 }); }
+    for (let i = 0; i < 2; i++) { const n = this.hunters.length; this.hunters.push({ x: -1.4 + n * 0.7, z: -this.N + 4, hp: 60, ko: 0, cd: n * 0.2, ry: Math.PI, walk: 0, kick: 0, post: [-5.2, 6.2, 0.6, -1.4, 2.4, -8, 4.4, -3.4][n] ?? 0 }); }
   }
   private addWorkers(kind: 'wood' | 'gem') {
     for (let i = 0; i < 3; i++) this.workers.push({ kind, x: kind === 'wood' ? -H - 1.4 : H + 1.4, z: -3 + i * 1.6, target: null, t: 0, ry: 0, walk: 0 });
@@ -393,7 +510,7 @@ export class Game {
     this.bears.push({ x, z, hp, max: hp, ry: 0, s: f.s * (f.s > 1.5 ? 1 : rnd(0.9, 1.07)), cd: 0, flash: 0, seen: 0, walk: rnd(0, 6), slot: boss ? 0 : rnd(-H + 1, H - 1), foe, boss, horde, in: false, dead: 0, lunge: 0, kx: 0, kz: 0 });
   }
   private startHorde() {
-    const w = ++this.wave, n = Math.min(40, 5 + Math.round(w * 2)), q: Foe[] = [];
+    const w = ++this.wave, n = Math.min(40, 3 + Math.round(w * 2.1)), q: Foe[] = [];
     for (let i = 0; i < n; i++) {
       const k = Math.random();
       q.push(w >= FOES.iron.from && k < 0.2 ? 'iron' : w >= FOES.boar.from && k < 0.42 ? 'boar' : w >= FOES.wolf.from && k < 0.72 ? 'wolf' : 'bear');
@@ -406,7 +523,7 @@ export class Game {
     sfx('roar'); buzz(120); this.shake = Math.max(this.shake, 0.6);
   }
   private stepHorde(dt: number) {
-    if (!this.has('tower1')) return;
+    if (!this.has('base')) return; // a pressão começa com a vila, comprando ou não
     this.waveT -= dt;
     if (!this.fight) { if (this.waveT <= 0) this.startHorde(); return; }
     this.spawnCd -= dt;
@@ -429,22 +546,24 @@ export class Game {
     if (!this.over) banner('Horda vencida!', '+' + prize + ' de recompensa');
     sfx('win'); this.wall = Math.min(1, this.wall + 0.25);
   }
-  private get wallMax() { return [260, 800, 2400][this.wallLevel - 1]; }
+  private get wallMax() { return WALL_HP[this.wallLevel - 1] * this.army; }
   private stepWall(dt: number) {
     if (!this.has('base')) return;
-    this.wallCalm += dt;
+    this.wallCalm += dt; if (this.wall > 0.7) this.warned = false;
     if (this.wallCalm > 3 && this.wall < 1) this.wall = Math.min(1, this.wall + dt * 0.035);
     const p = this.player; // lenha nas costas vira conserto rápido
     if (this.wall < 0.96 && !p.dead && this.inside(p) && p.z < -this.N + 2.6 && this.carry.wood > 0 && (p.drop -= dt) <= 0) {
       p.drop = 0.07; const from = this.back('wood', Math.min(this.carry.wood, 34)), x = clamp(p.x + rnd(-2, 2), -H, H);
       this.carry.wood--; this.stackShown.wood = Math.min(this.stackShown.wood, this.carry.wood);
-      this.fly('wood', from, () => [x, 0.9, -this.N], () => { this.wall = Math.min(1, this.wall + 14 / this.wallMax + 0.008); sfx('chop'); }, 0.25);
+      this.fly('wood', from, () => [x, 0.9, -this.N], () => { this.mend(); sfx('chop'); }, 0.25);
     }
     if (this.broken && this.wall >= 0.3) { this.broken = false; sfx('up'); this.burst(0, 1, -this.N, 20, ['#fff', '#c9764c'], 6); }
   }
   private hitWall(dmg: number) {
     if (this.broken) return;
+    if (!dmg) return;
     this.wallCalm = 0; this.wall -= dmg / this.wallMax;
+    if (this.wall < 0.4 && !this.warned) { this.warned = true; banner('A muralha está cedendo!', 'Ataque os ursos ou conserte com lenha'); sfx('hurt'); buzz(120); }
     if (this.wall > 0) return;
     this.wall = 0; this.broken = true; this.shake = 1.3; buzz(200); sfx('roar');
     banner('A muralha caiu!', 'Leve lenha até ela para consertar');
@@ -488,14 +607,17 @@ export class Game {
 
   // ---------- simulação ----------
   update(dt: number) {
-    this.time += dt;
-    this.stepPlayer(dt); this.stepAxes(dt); this.stepHorde(dt); this.stepBears(dt); this.stepWall(dt); this.stepHunters(dt); this.stepTowers(dt); this.stepWorkers(dt); this.stepEconomy(dt);
+    this.time += dt; this.fullCd -= dt;
+    this.idle = this.pads.some(q => q.u.id !== 'base' && this.cash >= q.cost - q.paid) ? this.idle + dt : 0;
+    this.stepPlayer(dt); this.stepAxes(dt); this.stepHorde(dt); this.stepBears(dt); this.stepWall(dt); this.stepTown(dt); this.stepHunters(dt); this.stepTowers(dt); this.stepWorkers(dt); this.stepEconomy(dt);
     for (const t of this.trees) { t.shake *= Math.exp(-9 * dt); t.cd -= dt; if (t.grow < 1) { t.grow += t.grow < 0 ? dt / 24 : dt * 2.5; if (t.grow >= 0 && t.grow < 0.1 && dist(t, this.player) < 1.6) t.grow = -0.05; } }
     if (this.has('mine')) for (const c of this.crystals) { c.shake *= Math.exp(-9 * dt); c.cd -= dt; if (c.grow < 1) c.grow += c.grow < 0 ? dt / 12 : dt * 2.5; }
     for (let i = this.ground.length - 1; i >= 0; i--) {
       const g = this.ground[i], p = this.player; g.age += dt;
       if (g.y > 0.12 || g.vy > 0) { g.vy -= 24 * dt; g.y = Math.max(0.12, g.y + g.vy * dt); g.x += g.vx * dt; g.z += g.vz * dt; }
-      if (g.age > 0.4 && !p.dead && dist(g, p) < 3.3) { this.ground.splice(i, 1); this.take(g.k, [g.x, g.y, g.z]); }
+      const room = this.held < this.bag;
+      if (!room && g.age > 0.4 && !p.dead && dist(g, p) < 1.4 && this.fullCd <= 0) { this.fullCd = 4; this.say('Mochila cheia!', p.x, 3, p.z); }
+      if (room && g.age > 0.4 && !p.dead && dist(g, p) < 3.3) { this.ground.splice(i, 1); this.take(g.k, [g.x, g.y, g.z]); }
       else if (g.age > 45) this.ground.splice(i, 1);
     }
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -645,7 +767,7 @@ export class Game {
       if (line && !hunt && !this.broken && b.z > -N - 1.6 - b.s) {
         pressed = true; b.ry = turn(b.ry, 0, dt * 6);
         if (b.lunge <= 0 && Math.random() < dt * 1.6) b.lunge = 0.4;
-        if (b.horde) this.hitWall(f.wall * (1 + this.wave * 0.07) * dt); // ursos soltos só rondam
+        this.hitWall(b.horde ? f.wall * (1 + this.wave * 0.07) * dt : this.wave ? f.wall * 0.07 * dt : 0); // ursos soltos só arranham
       }
       if (prey && dd <= stop + 0.35 && b.lunge <= 0) { b.lunge = 0.95; prey.hp -= f.dmg; this.burst(prey.x, 1, prey.z, 4, ['#fff'], 3); if (prey.hp <= 0) prey.ko = 8; }
       if (hunt && dd <= stop + 0.35 && b.lunge <= -0 && b.cd < 0.1) {
@@ -667,8 +789,12 @@ export class Game {
   private die() {
     const p = this.player; p.dead = 1.6; p.hp = 0; p.vx = p.vz = 0;
     this.burst(p.x, 1, p.z, 24, ['#fff', '#ff8a1f', '#c92f36'], 6);
-    for (const r of RES) { const lost = Math.floor(this.carry[r] / 2); this.carry[r] -= lost; this.drops(r, p.x, p.z, Math.min(lost, 12)); }
-    this.say('Ai! Perdeu metade da carga', p.x, 2.6, p.z);
+    const lost = this.held, money = Math.floor(this.cash);
+    for (const k of ['wood', 'meat', 'gem', 'cash'] as Kind[]) for (let i = 0; i < Math.min(12, k === 'cash' ? money / 5 : this.carry[k]); i++) {
+      const a = rnd(0, 6.3), d = rnd(1.5, 4); this.fly(k, [p.x, 1, p.z], () => [p.x + Math.sin(a) * d, -0.6, p.z + Math.cos(a) * d], undefined, rnd(0.5, 0.9));
+    }
+    this.carry = zero(); this.stackShown = zero(); this.cash = 0;
+    banner('Você caiu!', lost || money ? 'Perdeu a carga e o dinheiro que levava' : 'Cuidado com os ursos');
   }
   private aim(from: Vec, range: number): Bear | null {
     let best: Bear | null = null, bd = range;
@@ -744,7 +870,7 @@ export class Game {
     for (const q of this.pads) {
       const ready = q.pop >= 1; q.pop = Math.min(1, q.pop + dt * 3);
       const [qx, qz] = this.at(q.u), on = !p.dead && Math.abs(p.x - qx) < 1.35 && Math.abs(p.z - qz) < 1.35;
-      q.group.scale.setScalar(Math.max(0.01, q.pop) * (on ? 1.06 : 1 + 0.02 * Math.sin(this.time * 4)));
+      q.group.scale.setScalar(Math.max(0.01, q.pop) * (on ? 1.06 : q.u.pay || this.cash >= q.cost - q.paid ? 1.06 + 0.09 * Math.sin(this.time * 7) : 1));
       if (!ready || !on) continue;
       const have = q.u.pay ? this.carry[q.u.pay] : this.cash;
       const n = Math.min(have, q.cost - q.paid, Math.max(1, Math.ceil((q.cost * dt) / 1.1)));
@@ -771,7 +897,7 @@ export class Game {
       }
     }
     // pegar das pilhas
-    for (const r of RES) if (this.pile[r] > 0 && !p.dead && Math.abs(p.x - PILE[r][0]) < 1.9 && Math.abs(p.z - PILE[r][1]) < 2.1) {
+    for (const r of RES) if (this.pile[r] > 0 && this.held < this.bag && !p.dead && Math.abs(p.x - PILE[r][0]) < 1.9 && Math.abs(p.z - PILE[r][1]) < 2.1) {
       const n = Math.min(this.pile[r], Math.random() < dt * 28 ? 1 : 0);
       if (n) { this.pile[r]--; this.take(r, this.pilePos(r, this.pile[r])); }
     }
@@ -795,7 +921,7 @@ export class Game {
     // clientes
     if ((this.clientCd -= dt) <= 0) {
       this.clientCd = 0.4;
-      for (const r of this.lanes()) if (this.clients.filter(c => c.res === r && !c.leaving).length < 5) this.clients.push({ res: r, x: LANE[r], z: H + 13, need: 2 + ((Math.random() * 3) | 0) + Number(this.has('expand1')) + Number(this.has('expand2')), got: 0, cd: 0, leaving: false, look: (Math.random() * 4) | 0, walk: 0, ry: Math.PI, show: 0 });
+      for (const r of this.lanes()) if (this.clients.filter(c => c.res === r && !c.leaving).length < (this.demand[r] < 0.6 || this.mood < 0.6 ? 2 : this.demand[r] < 0.85 ? 4 : 5)) this.clients.push({ res: r, x: LANE[r], z: H + 13, need: 2 + ((Math.random() * 3) | 0) + this.size, got: 0, cd: 0, leaving: false, look: (Math.random() * 4) | 0, walk: 0, ry: Math.PI, show: 0 });
     }
     const idx = zero();
     for (let i = this.clients.length - 1; i >= 0; i--) if (this.clients[i].leaving && this.clients[i].z > H + 13) this.clients.splice(i, 1);
@@ -812,8 +938,8 @@ export class Game {
         this.fly(c.res, [LANE[c.res], 1.2, H - 0.35], () => [c.x, 1.1, c.z], () => { c.show++; }, 0.22);
         if (c.got === c.need) c.cd = 0.3;
       } else if (c.got >= c.need && c.cd <= 0) {
-        c.leaving = true;
-        const v = Math.round(c.need * PRICE[c.res] * this.mult), bills = Math.min(v, 6);
+        c.leaving = true; this.sold[c.res] += c.need;
+        const v = Math.max(1, Math.round(c.need * this.price(c.res))), bills = Math.min(v, 6);
         for (let i = 0; i < bills; i++) { const part = Math.floor((v * (i + 1)) / bills) - Math.floor((v * i) / bills); this.fly('cash', [c.x, 1.2, c.z], () => [CASH[0], 0.4, CASH[1]], () => { this.bank += part; }, 0.4 + i * 0.05); }
       }
     }
@@ -824,12 +950,15 @@ export class Game {
 
   // ---------- objetivo (seta e robô de teste) ----------
   goal(): { x: number; z: number; text: string } {
-    const p = this.player, load = this.carry.wood + this.carry.meat * 2 + this.carry.gem * 4;
+    const p = this.player, load = this.held, full = load >= this.bag;
     const to = (a: [number, number], text: string) => ({ x: a[0], z: a[1], text });
     const first = [...this.pads].sort((a, b) => a.cost - a.paid - b.cost + b.paid)[0], N = this.N;
     const nearest = (l: Target[]) => { let b: Target | null = null, bd = 1e9; for (const t of l) if (t.grow >= 1 && Math.abs(t.x) < WORLD - 1 && t.z < WORLD - 1 && t.z > -N - 13) { const d = this.has('base') && this.inside(p) ? Math.min(dist(t, { x: -H, z: GATE_Z }), dist(t, { x: H, z: GATE_Z })) : dist(t, p); if (d < bd) { bd = d; b = t; } } return b; };
     const intruder = this.bears.find(b => b.in && !b.dead);
     if (intruder) return { x: intruder.x, z: intruder.z, text: 'Expulse os invasores!' };
+    const near = <T extends Vec>(l: T[]) => l.reduce<T | null>((a, b) => (!a || dist(p, b) < dist(p, a) ? b : a), null);
+    const burning = near(this.houses.filter(h => h.burn > 0));
+    if (burning && !this.has('fire1')) return { x: burning.x, z: burning.z + 2.9, text: 'Apague o incêndio!' };
     if (this.broken) { if (this.carry.wood > 5) return to([clamp(p.x, -2, 2), -N + 1.6], 'Conserte a muralha com lenha'); if (this.pile.wood > 5) return to(PILE.wood, 'Pegue lenha para a muralha'); }
     else if (this.fight && this.wall < 0.5 && this.carry.wood > 5) return to([clamp(p.x, -2, 2), -N + 1.6], 'A muralha precisa de lenha');
     const boss = this.bears.find(b => b.boss && !b.dead && b.z > -N - 4);
@@ -838,18 +967,22 @@ export class Game {
       if (this.carry.wood + first.paid >= first.cost) return to(this.at(first.u), 'Leve a lenha até a placa');
       const t = nearest(this.trees)!; return { x: t.x, z: t.z, text: 'Arraste para andar e corte árvores' };
     }
-    for (const q of this.pads) if (this.cash >= q.cost - q.paid) return to(this.at(q.u), this.has('axe2') ? '' : 'Compre a melhoria');
+    for (const q of this.pads) if (this.cash >= q.cost - q.paid) return to(this.at(q.u), !this.has('axe2') || this.idle > 8 ? 'Você já pode comprar uma melhoria!' : '');
+    const ruined = near(this.houses.filter(h => h.ruin));
+    if (ruined && !this.has('mason1') && this.carry.wood >= 12) return { x: ruined.x, z: ruined.z + 2.9, text: 'Reconstrua a casa com lenha' };
+    if (this.mood < 0.72 && this.trash.length) { const q = near(this.trash)!; return { x: q.x, z: q.z, text: 'Limpe o lixo: sujeira derruba os preços' }; }
     const need = first ? first.cost - first.paid - this.cash : 1e9;
     if (this.bank > 0 && (this.bank >= need || this.bank > 50)) return to(CASH, this.has('axe2') ? '' : 'Pegue o dinheiro');
-    if (load >= 36 || (load >= 12 && this.inside(p) && p.z > 4)) return to([this.carry.meat ? 0.5 : -1.5, H - 2.2], this.has('axe2') ? '' : 'Venda no balcão');
+    if (load >= Math.min(45, this.bag) || (load >= 12 && this.inside(p) && p.z > 4)) return to([this.carry.meat ? 0.5 : -1.5, H - 2.2], full ? 'Mochila cheia: venda no balcão' : this.has('axe2') ? '' : 'Venda no balcão');
     let best: Res | null = null;
-    for (const r of RES) if (!this.belts.has(r) && this.pile[r] >= 12 && (!best || this.pile[r] * PRICE[r] > this.pile[best] * PRICE[best])) best = r;
+    for (const r of RES) if (!this.belts.has(r) && this.pile[r] >= 12 && (!best || this.pile[r] * this.price(r) > this.pile[best] * this.price(best))) best = r;
     if (best) return to([PILE[best][0], PILE[best][1] + 1.3], '');
     if (this.has('mine') && !this.has('miners')) { const c = nearest(this.crystals); if (c) return { x: c.x, z: c.z, text: '' }; }
-    if (!this.has('tower1') && this.carry.meat < 9 && this.carry.wood >= 12) {
+    const glut = this.demand.wood < 0.7 && this.demand.meat > 1 && !this.belts.has('meat');
+    if (glut || (!this.has('tower1') && this.carry.meat < 9 && this.carry.wood >= 12)) {
       let bx = 0, bd = 1e9;
       for (const b of this.bears) if (!b.dead && b.z < -N && b.z > -N - 2.5 && Math.abs(b.x - p.x) < bd) { bd = Math.abs(b.x - p.x); bx = b.x; }
-      return to([clamp(bx, -H + 1, H - 1), -N + 0.7], 'Acerte os ursos por cima da cerca');
+      return to([clamp(bx, -H + 1, H - 1), -N + 0.7], glut ? 'Lenha sobrando, preço baixo: traga carne' : 'Acerte os ursos por cima da cerca');
     }
     const t = nearest(this.trees); return t ? { x: t.x, z: t.z, text: this.has('axe2') ? '' : 'Corte mais lenha' } : to([0, 0], '');
   }
@@ -895,7 +1028,7 @@ export class Game {
     const sx = Math.round(this.focus.x * 4) / 4, sz = Math.round(this.focus.z * 4) / 4;
     this.sun.position.set(sx - 9, 26, sz + 7); this.sun.target.position.set(sx, 0, sz);
 
-    const all = [this.pTree, this.pStump, this.pCrystal, this.pBear, this.pLeg, this.pCrown, this.pWolf, this.pBoar, this.pArmor, this.pHunter, this.pBow, this.pXbow, this.pGun, this.pShot, ...this.pFolk, this.pJack, this.pMiner, this.pFoot, this.pAxe, this.pBolt, this.pChip, this.pBarBg, this.pBar, ...Object.values(this.pools)];
+    const all = [this.pTree, this.pStump, this.pCrystal, this.pBear, this.pLeg, this.pCrown, this.pWolf, this.pBoar, this.pArmor, this.pHunter, this.pBow, this.pXbow, this.pGun, this.pShot, this.pSweep, this.pMason, this.pFireman, this.pTrash, this.pBroom, ...this.pFolk, this.pJack, this.pMiner, this.pFoot, this.pAxe, this.pBolt, this.pChip, this.pBarBg, this.pBar, ...Object.values(this.pools)];
     for (const q of all) q.begin();
 
     // herói
@@ -960,6 +1093,14 @@ export class Game {
       gun.add(h.x + Math.sin(h.ry) * k + Math.cos(h.ry) * 0.18, gun === this.pXbow ? 0.8 : 1.12, h.z + Math.cos(h.ry) * k - Math.sin(h.ry) * 0.18, h.ry, gun === this.pXbow ? 0.55 : 1.15);
       if (h.hp < 55) this.bar(h.x, 2.5, h.z, h.hp / 60, 1.1, '#58d65c');
     }
+    for (const w of this.helpers) if (this.seen(w.x, w.z)) {
+      folk(w.job === 'sweep' ? this.pSweep : w.job === 'mason' ? this.pMason : this.pFireman, w.x, w.z, w.ry, w.walk);
+      const hx = w.x + Math.sin(w.ry + 0.6) * 0.6, hz = w.z + Math.cos(w.ry + 0.6) * 0.6;
+      if (w.job === 'sweep') this.pBroom.add(hx, 0.75, hz, w.ry, 1, 0.25 + (w.t ? Math.sin(t * 16) * 0.35 : 0));
+      if (w.job === 'mason') this.pAxe.add(hx, 1.1, hz, w.ry, 0.8, w.t ? -1 + w.t * 3 : -0.6, 1.57);
+    }
+    for (const q of this.trash) if (this.seen(q.x, q.z)) this.pTrash.add(q.x, 0.04, q.z, q.ry, 1.15);
+    for (const h of this.houses) if (h.burn) this.bar(h.x, 3.6, h.z, 1 - h.burn / 32, 1.8, '#ff8a1f'); else if (h.ruin) this.bar(h.x, 2.4, h.z, h.wood / 12, 1.8, '#ffd23e');
     // vila
     if (this.has('base') && !this.tweens.some(w => w.o === this.north)) this.north.scale.y += ((this.broken ? 0.16 : 0.6 + 0.4 * this.wall) - this.north.scale.y) * Math.min(1, dt * 8);
     if (this.has('base') && this.wall < 0.97) this.bar(clamp(p.x, -4, 4), 2.6, -this.N, this.wall, 4.2, this.broken ? '#ff5247' : '#ffd23e');
@@ -1007,7 +1148,9 @@ export class Game {
     for (const r of RES) setRes(r, this.carry[r]);
     setRes('cash', Math.floor(this.cash));
     const left = this.queue.length + this.bears.filter(b => b.horde && !b.dead).length;
-    waveBar(this.has('tower1'), this.fight ? this.wave : this.wave + 1, this.fight ? left / this.hordeSize : 1 - this.waveT / CALM, this.fight);
+    setMood(this.has('base') ? this.mood : 1);
+    alarm(this.has('base') && !this.over && (this.broken || this.wall < 0.4 || this.bears.some(b => b.in && !b.dead)));
+    waveBar(this.has('base'), this.fight ? this.wave : this.wave + 1, this.fight ? left / this.hordeSize : 1 - this.waveT / CALM, this.fight);
     hint(this.over ? '' : this.goalText);
     // um balão por fila, só do cliente da vez
     const front: Partial<Record<Res, Client>> = {};
@@ -1016,8 +1159,10 @@ export class Game {
       const c = front[r]; let b = this.bubbles[r];
       const show = !!c && c.z < H + 1.9 && c.got < c.need && this.seen(c.x, c.z, 0);
       if (!show) { if (b) b.el.style.display = 'none'; continue; }
-      if (!b) { const el = document.createElement('div'); el.className = 'bub'; el.innerHTML = svg(r) + '<b></b>'; $('float').append(el); b = this.bubbles[r] = { el, b: el.lastElementChild as HTMLElement, v: -1 }; }
-      const v = c.need - c.got; if (b.v !== v) b.b.textContent = String(b.v = v);
+      if (!b) { const el = document.createElement('div'); el.className = 'bub'; el.innerHTML = svg(r) + '<b></b><em></em>'; $('float').append(el); b = this.bubbles[r] = { el, b: el.children[1] as HTMLElement, e: el.children[2] as HTMLElement, v: '' }; }
+      // verde = em falta e valendo mais; vermelho = sobrando e valendo menos
+      const pay = Math.max(1, Math.round(c.need * this.price(r))), q = this.demand[r], v = `${c.need - c.got}|${pay}|${q > 1.15 ? 'up' : q < 0.8 ? 'down' : ''}`;
+      if (b.v !== v) { b.v = v; b.b.textContent = String(c.need - c.got); b.e.textContent = '$' + pay; b.el.className = 'bub ' + v.split('|')[2]; }
       const [x, y] = this.toScreen(c.x, 2.5, c.z);
       b.el.style.display = ''; b.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
     }
