@@ -64,14 +64,29 @@ export function info(d: { icon: string; name: string; text: string; status: stri
   if (el.dataset.icon !== d.icon) { el.dataset.icon = d.icon; el.children[0].innerHTML = svg(d.icon); }
   [d.name, d.text, d.status].forEach((t, i) => { el.children[1].children[i].textContent = t; });
 }
-export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void }
+let tipNow = '', tipStep = -1;
+/** Lição do tutorial: fica no lugar das dicas e do cartão de melhoria. */
+export function tip(d: { icon: string; text: string; n: number; of: number } | null) {
+  const key = d ? d.n + d.text : '';
+  if (key === tipNow) return;
+  tipNow = key;
+  const el = $('tip');
+  el.classList.toggle('on', !!d); $('ghost').classList.toggle('on', d?.n === 0); $('wave').classList.toggle('look', d?.icon === 'wall');
+  if (!d) { tipStep = -1; return; }
+  if (d.n !== tipStep) { tipStep = d.n; el.children[0].innerHTML = svg(d.icon); el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); }
+  el.querySelector('small')!.textContent = `Tutorial: ${d.n + 1} de ${d.of}`;
+  el.querySelector('b')!.textContent = d.text;
+}
+export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void; alt2?: string; onAlt2?: () => void; tips?: { icon: string; text: string }[] }
 export function modal(o: Screen) {
   $('mTitle').textContent = o.title; $('mText').textContent = o.text; $('mGo').textContent = o.btn;
   $('mAlt').textContent = o.alt ?? ''; $('mAlt').hidden = !o.alt;
   $('mMid').innerHTML = o.mid ? svg('star') + o.mid : ''; $('mMid').hidden = !o.mid;
+  $('mAlt2').textContent = o.alt2 ?? ''; $('mAlt2').hidden = !o.alt2;
+  $('mTips').innerHTML = (o.tips ?? []).map(t => `<li>${svg(t.icon)}${t.text}</li>`).join('');
   $('modal').hidden = false;
   const close = (f?: () => void) => () => { $('modal').hidden = true; f?.(); };
-  $('mGo').onclick = close(o.go); $('mMid').onclick = close(o.onMid); $('mAlt').onclick = close(o.onAlt);
+  $('mGo').onclick = close(o.go); $('mMid').onclick = close(o.onMid); $('mAlt').onclick = close(o.onAlt); $('mAlt2').onclick = close(o.onAlt2);
 }
 export interface Card { icon: string; name: string; text: string; level: number; max: number; cost: string; off: boolean; pick: () => void }
 /** Folha de cartões com as melhorias do herói. */

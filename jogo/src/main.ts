@@ -4,6 +4,7 @@ import { Game, type Save } from './game';
 import { loadIcons, svg } from './icons';
 import { biome, LAST_WAVE } from './config';
 import { type Hero, SKILL_COST, SKILLS, starsFor, WIN_STARS } from './hero';
+import { TIPS } from './tutorial';
 import { $, bindInput, input, modal, sheet } from './ui';
 
 const KEY = 'lenha-e-brasa';
@@ -33,11 +34,22 @@ const keepHero = () => store.set(HERO, hero);
 const many = (n: number) => `${n} ${n === 1 ? 'estrela' : 'estrelas'}`;
 /** Começo de jornada em um novo lugar: tudo do zero, menos o herói. */
 const fresh = (level: number): Save => ({ v: 1, level, cash: 25 * (hero.up.purse ?? 0), carry: none(), pile: none(), table: none(), bank: 0, owned: [], paid: {} });
+/** Lição em que o jogador novo está; -1 depois de terminar ou pular. */
+const LESSON = KEY + '-tutorial';
+let lesson = -1;
+/** Treino de quem já tem vila: nada do que acontece nele é salvo. */
+let practice = false;
 function start(save: Save) {
   game?.dispose();
-  game = new Game(save.level, hero);
+  game = new Game(save.level, practice ? { stars: 0, up: {} } : hero);
+  game.lesson = practice ? 0 : lesson;
   game.load(save);
   const g = game;
+  g.onLesson = n => {
+    if (!practice) { lesson = n; store.set(LESSON, n); persist(); }
+    if (n < 0) setTimeout(() => { if (g === game) { paused = true; ready(); } }, 2600);
+  };
+  if (practice) { resize(); return; }
   g.onDeath = () => { if (g.lives > 0) persist(); else store.set(KEY, null); }; // fechar o app não devolve a vida
   g.onStars = n => { hero.stars += n; keepHero(); persist(); }; // juntos: fechar o app não repete nem perde o prêmio
   g.onLose = () => { paused = true; lost(Math.max(0, g.wave - Number(g.fight)), g.stars); };
@@ -48,14 +60,26 @@ function start(save: Save) {
   };
   resize();
 }
-const persist = () => { if (game && !game.over) store.set(KEY, game.save()); };
+const persist = () => { if (game && !game.over && !practice) store.set(KEY, game.save()); };
 
 const soundBtn = $('sound');
 const setSound = (on: boolean) => { audio.on = on; soundBtn.innerHTML = svg(on ? 'sound' : 'mute'); soundBtn.setAttribute('aria-pressed', String(on)); store.set(KEY + '-som', on); };
 soundBtn.onclick = () => { unlock(); setSound(!audio.on); };
 
 const play = () => { unlock(); paused = false; last = performance.now(); };
-const begin = (level: number) => { start(fresh(level)); persist(); play(); };
+/** Fim do tutorial: o que falta saber, em quatro dicas. */
+const ready = () => modal({ title: 'Você está pronto!', text: '', tips: TIPS, btn: practice ? 'Voltar ao início' : 'Continuar', go: practice ? leave : play });
+/** Sai do treino e devolve a vila salva. */
+function leave() { practice = false; start(store.get<Save>(KEY) ?? fresh(1)); paused = true; home(); }
+function train() { practice = true; start(fresh(1)); play(); }
+$('tSkip').onclick = () => {
+  if (practice) return leave();
+  lesson = -1; store.set(LESSON, -1); game.lesson = -1; persist();
+};
+const begin = (level: number) => {
+  if (lesson >= 0) lesson = 0;
+  start(fresh(level)); persist(); play();
+};
 /** Botão do herói: só aparece depois da primeira estrela, para não poluir o começo. */
 const heroBtn = (back: () => void) => hero.stars || Object.keys(hero.up).length ? { mid: `Melhorar o herói (${hero.stars})`, onMid: () => heroScreen(back) } : {};
 function heroScreen(back: () => void) {
@@ -80,11 +104,22 @@ function won(next: number, stars: number) {
 /** Pede confirmação antes de apagar o progresso; desistir volta à tela anterior. */
 const askRestart = (back: () => void) => modal({ title: 'Recomeçar?', text: 'Você perde a vila e as melhorias. O herói e as estrelas continuam.', btn: 'Não, voltar', go: back, alt: 'Sim, apagar e recomeçar', onAlt: () => begin(1) });
 function pauseMenu() {
+  if (practice) { paused = true; modal({ title: 'Pausa', text: 'Você está no tutorial. A sua vila está guardada.', btn: 'Continuar', go: play, alt: 'Sair do tutorial', onAlt: leave }); return; }
   paused = true; persist();
   modal({ title: 'Pausa', text: `${biome(game.level).name}. Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, btn: 'Continuar', go: play, ...heroBtn(pauseMenu), alt: 'Recomeçar do zero', onAlt: () => askRestart(pauseMenu) });
 }
 $('pause').innerHTML = svg('pause');
 $('pause').onclick = () => { if (!paused && !game.over) pauseMenu(); };
+
+function home() {
+  const save = store.get<Save>(KEY), seen = !!save && lesson < 0;
+  modal({
+    title: 'Lenha & Brasa',
+    text: seen ? `${biome(save.level).name}: ${save.owned.length ? 'sua vila está esperando.' : 'uma nova vila espera por você.'}` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.',
+    btn: seen ? 'Continuar' : 'Jogar', go: play, ...heroBtn(home),
+    ...(seen && { alt: 'Ver o tutorial', onAlt: train, alt2: 'Recomeçar do zero', onAlt2: () => askRestart(home) }),
+  });
+}
 
 let last = 0, slow = 0, frames = 0;
 function frame(now: number) {
@@ -113,13 +148,13 @@ async function boot() {
     const sum = (n: number) => { let t = 0; for (let w = 1; w <= n; w++) t += starsFor(w); return t; };
     hero.stars = sum(Math.min(save.wave ?? 0, LAST_WAVE)) + (save.level - 1) * (sum(LAST_WAVE) + WIN_STARS); keepHero();
   }
+  lesson = store.get<number>(LESSON) ?? (save || h ? -1 : 0); // quem já jogou não recebe o tutorial sozinho
   start(save ?? fresh(1));
   addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); suspend(); } else if (!paused) unlock(); });
   addEventListener('pagehide', persist);
   setInterval(() => { if (!paused) persist(); }, 4000);
   bindInput(canvas, unlock);
-  const home = () => modal({ title: 'Lenha & Brasa', text: save ? `${biome(save.level).name}: ${save.owned.length ? 'sua vila está esperando.' : 'uma nova vila espera por você.'}` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.', btn: save ? 'Continuar' : 'Jogar', go: play, ...heroBtn(home), ...(save && { alt: 'Recomeçar do zero', onAlt: () => askRestart(home) }) });
   home();
   if (import.meta.env.DEV) Object.assign(window, { __g: () => game, __hero: hero, __pause: (v: boolean) => { paused = v; }, __render: () => { game.draw(0.016); renderer.render(game.scene, game.camera); } });
   requestAnimationFrame(frame);
