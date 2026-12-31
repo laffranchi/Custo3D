@@ -79,27 +79,15 @@ export function tip(d: { icon: string; part: string; text: string; n: number; of
   el.querySelector('small')!.textContent = d.part;
   el.querySelector('b')!.textContent = d.text;
 }
-export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void; alt2?: string; onAlt2?: () => void; tips?: { icon: string; text: string }[] }
+export interface Screen { title: string; text: string; btn: string; go: () => void; alt?: string; onAlt?: () => void; alt2?: string; onAlt2?: () => void; tips?: { icon: string; text: string }[] }
 export function modal(o: Screen) {
   $('mTitle').textContent = o.title; $('mText').textContent = o.text; $('mGo').textContent = o.btn;
   $('mAlt').textContent = o.alt ?? ''; $('mAlt').hidden = !o.alt;
-  $('mMid').innerHTML = o.mid ? svg('star') + o.mid : ''; $('mMid').hidden = !o.mid;
   $('mAlt2').textContent = o.alt2 ?? ''; $('mAlt2').hidden = !o.alt2;
   $('mTips').innerHTML = (o.tips ?? []).map(t => `<li>${svg(t.icon)}${t.text}</li>`).join('');
   $('modal').hidden = false;
   const close = (f?: () => void) => () => { $('modal').hidden = true; f?.(); };
-  $('mGo').onclick = close(o.go); $('mMid').onclick = close(o.onMid); $('mAlt').onclick = close(o.onAlt); $('mAlt2').onclick = close(o.onAlt2);
-}
-export interface Card { icon: string; name: string; text: string; level: number; max: number; cost: string; off: boolean; pick: () => void }
-/** Folha de cartões com as melhorias do herói. */
-export function sheet(o: { title: string; text: string; cards: Card[]; btn: string; go: () => void }) {
-  const el = $('sheet'), fresh = el.hidden;
-  $('sTitle').textContent = o.title; $('sText').innerHTML = svg('star') + o.text;
-  $('sList').innerHTML = o.cards.map(c => `<button class="card"${c.off ? ' disabled' : ''}>${svg(c.icon)}<div><b>${c.name}</b><span>${c.text}</span><i aria-label="Nível ${c.level} de ${c.max}">${Array.from({ length: c.max }, (_, i) => `<u class="${i < c.level ? 'on' : ''}"></u>`).join('')}</i></div><em>${/^\d/.test(c.cost) ? svg('star') : ''}${c.cost}</em></button>`).join('');
-  [...$('sList').children].forEach((b, i) => { (b as HTMLElement).onclick = o.cards[i].pick; });
-  $('sGo').textContent = o.btn; $('sGo').onclick = () => { el.hidden = true; o.go(); };
-  el.hidden = false;
-  if (fresh) el.scrollTop = 0;
+  $('mGo').onclick = close(o.go); $('mAlt').onclick = close(o.onAlt); $('mAlt2').onclick = close(o.onAlt2);
 }
 /** Faixa única no topo: conta o tempo até a horda e, durante ela, quanto falta vencer. */
 export function waveBar(show: boolean, n = 0, k = 0, fight = false, last = false) {

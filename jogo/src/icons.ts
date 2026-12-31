@@ -23,7 +23,6 @@ const raw: Record<string, string> = {
   broom: `<g ${S}><path d="M52 6 30 34" stroke-width="9"/><path d="M52 6 30 34" stroke="#b87542" stroke-width="4"/><path d="M22 28 38 41q-4 14-20 18L6 48q8-6 16-20z" fill="#ffd66b"/><path d="m18 34 15 13" stroke="#e8474a" stroke-width="5"/></g>`,
   hammer: `<g ${S}><path d="M28 26 8 52l7 6 22-25z" fill="#b87542"/><path d="M24 14 40 6l16 14-6 8-8-3-9 9-13-11z" fill="#a9afc4"/></g>`,
   bucket: `<g ${S}><path d="M12 24Q32-4 52 24" fill="none" stroke-width="4"/><path d="M10 22h44l-6 36H16z" fill="#4aa8e8"/><ellipse cx="32" cy="23" rx="22" ry="7" fill="#bfe9ff"/></g>`,
-  star: `<path ${S} d="m32 5 8 17 19 2-14 13 4 19-17-10-17 10 4-19L5 24l19-2z" fill="#ffc52e"/>`,
   heart: `<path ${S} d="M32 56Q4 36 6 20 9 7 21 8q8 1 11 9 3-8 11-9 12-1 15 12 2 16-26 36z" fill="#f0414b"/><path d="M15 21q1-6 7-6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`,
   pause: `<rect x="15" y="12" width="12" height="40" rx="5" fill="#fff"/><rect x="37" y="12" width="12" height="40" rx="5" fill="#fff"/>`,
   sound: `<path d="M8 24h12L36 10v44L20 40H8z" fill="#fff"/><path d="M44 22q8 10 0 20M51 14q14 18 0 36" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,

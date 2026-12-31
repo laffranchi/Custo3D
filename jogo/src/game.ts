@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import * as A from './models';
 import { Pool, solid } from './models';
 import { ARMY_UP, BAG, BELTS, biome, CALM, CASH, DOMINATE, DOMINATE_FROM, ECONOMY, FIRE, FOES, FRONT, GATE_W, GATE_Z, H, HORDE_MAX, INFO, LANE, LAST_WAVE, LIVES, MINE, PILE, PRICE, REHIRE, RES, TOWERS, TOWN_UP, WALL_HP, WING, type Foe, type Res, type Side, type Upgrade } from './config';
-import { type Hero, starsFor, WIN_STARS } from './hero';
 import { LESSONS } from './tutorial';
 import { images, svg } from './icons';
 import { $, alarm, banner, hint, info, setLives, setMood, setRes, tip, waveBar } from './ui';
@@ -27,7 +26,7 @@ interface Bolt { x: number; y: number; z: number; b: Bear; dmg: number; kind: 'b
 interface Chip { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number; c: string; g: number }
 interface Pad { u: Upgrade; cost: number; paid: number; group: THREE.Group; fill: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: number; pop: number; dwell: number }
 
-export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number; sold?: Record<Res, number>; trash?: number; lives?: number; hunters?: number; flanks?: [number, number]; streak?: number; stars?: number }
+export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number; sold?: Record<Res, number>; trash?: number; lives?: number; hunters?: number; flanks?: [number, number]; streak?: number }
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -168,14 +167,10 @@ export class Game {
     if (this.bank > 0 && (this.bank + this.cash >= owe || !this.held)) return CASH;
     return this.held >= 12 || (this.held && this.inside(p) && p.z > 4) ? [0, H - 2.2] : null;
   }
-  /** Estrelas ganhas nesta jornada; o total fica com o herói. */
-  stars = 0;
-  onStars: (n: number) => void = () => {};
+  /** Horda vencida: hora de salvar. */
+  onCleared: () => void = () => {};
 
-  private sk = (id: string) => this.champ.up[id] ?? 0;
-  get hpMax() { return 100 + 12 * this.sk('life'); }
-
-  constructor(level = 1, private champ: Hero = { stars: 0, up: {} }) {
+  constructor(level = 1) {
     const s = this.scene;
     this.level = level;
     s.background = new THREE.Color(this.biome.sky);
@@ -392,7 +387,7 @@ export class Game {
   get size() { return [1, 2, 3, 4].filter(i => this.has('expand' + i)).length; }
   /** Vagas de caçador já compradas, vivos ou não. */
   get hired() { return 2 * ['hunters', 'hunters2', 'hunters3', 'hunters4'].filter(this.has).length; }
-  get bag() { return BAG[Number(this.has('bag')) + Number(this.has('bag2'))] + 5 * this.sk('pack'); }
+  get bag() { return BAG[Number(this.has('bag')) + Number(this.has('bag2'))]; }
   get held() { return this.carry.wood + this.carry.meat + this.carry.gem; }
   /** Sujeira e casas destruídas espantam clientes e derrubam os preços. */
   get mood() { return Math.max(0.35, 1 - this.trash.length * 0.016 - this.houses.filter(h => h.ruin).length * 0.12); }
@@ -405,7 +400,7 @@ export class Game {
     const back = zero(); // o que está em trânsito volta para a pilha de origem
     for (const [r, b] of this.belts) back[r] += b.d.length;
     for (const g of this.ground) back[g.k]++;
-    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.sides[0].hp, flanks: [this.sides[1].hp, this.sides[2].hp], streak: this.streak, sold: { ...this.sold }, trash: this.trash.length, lives: this.lives, hunters: this.hunters.length, stars: this.stars };
+    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.sides[0].hp, flanks: [this.sides[1].hp, this.sides[2].hp], streak: this.streak, sold: { ...this.sold }, trash: this.trash.length, lives: this.lives, hunters: this.hunters.length };
   }
   load(s: Save | null, level = 1) {
     this.level = s?.level ?? level;
@@ -415,7 +410,7 @@ export class Game {
       this.paid = { ...s.paid };
       for (const id of s.owned) if (id !== 'boss') this.owned.add(id);
       delete this.paid.boss;
-      this.wave = s.wave ?? 0; this.ranks = { ...s.ranks }; [s.wall, ...(s.flanks ?? [])].forEach((v, i) => { this.sides[i].hp = Math.max(0.3, v ?? 1); }); this.streak = s.streak ?? 0; this.sold = { ...zero(), ...s.sold }; this.lives = clamp(s.lives ?? LIVES, 1, LIVES); this.stars = s.stars ?? 0;
+      this.wave = s.wave ?? 0; this.ranks = { ...s.ranks }; [s.wall, ...(s.flanks ?? [])].forEach((v, i) => { this.sides[i].hp = Math.max(0.3, v ?? 1); }); this.streak = s.streak ?? 0; this.sold = { ...zero(), ...s.sold }; this.lives = clamp(s.lives ?? LIVES, 1, LIVES);
     }
     this.buildFront(); this.clearField();
     for (let i = 0; i < (s?.trash ?? 0); i++) this.litter();
@@ -428,7 +423,7 @@ export class Game {
     if (this.has('mine')) this.openMine();
     for (const r of RES) if (this.has('belt' + r[0].toUpperCase() + r.slice(1))) this.addBelt(r);
     if (!this.has('base') && !this.teach) for (let i = 0; i < 2; i++) this.spawnBear(-3 + i * 6, -9);
-    this.player.hp = this.hpMax;
+    this.player.hp = 100;
     this.syncProps();
     this.refreshPads();
   }
@@ -702,20 +697,19 @@ export class Game {
     const prize = Math.round((10 + this.wave * 6) * this.mult); this.cash += prize;
     for (const s of this.sides) s.hp = Math.min(1, s.hp + 0.25);
     sfx('win');
-    const won = starsFor(this.wave) + (last ? WIN_STARS : 0); this.stars += won;
     if (last) { // vitória: a região está salva
       this.over = true; this.shake = 1.5; buzz(200);
       for (const b of this.bears) this.burst(b.x, 0.8, b.z, 6, ['#fff', '#e8ddd0'], 4, 0.45);
       this.bears = []; this.burst(this.player.x, 2, this.player.z, 70, ['#ffd23e', '#fff', '#ff8a1f', '#48bb4c'], 11, 0.4);
-      banner('Vitória!', this.biome.name + ' está em paz'); this.onStars(won); this.onWin(); return;
+      banner('Vitória!', this.biome.name + ' está em paz'); this.onWin(); return;
     }
     const easy = this.wave >= DOMINATE_FROM && !this.breached && this.hordeMin > EASY_WALL && this.sinceSpawn < EASY_TIME;
     if (this.streak < DOMINATE) this.streak = easy ? this.streak + 1 : 0;
     if (this.streak >= DOMINATE) banner('Os animais estão em fuga!', 'Prepare-se: a próxima é a batalha final');
-    else banner('Horda vencida!', easy ? `Sem dificuldade: ${this.streak} de ${DOMINATE} para a batalha final` : `+${prize} em dinheiro e +${won} ${won > 1 ? 'estrelas' : 'estrela'}`);
-    this.onStars(won);
+    else banner('Horda vencida!', easy ? `Sem dificuldade: ${this.streak} de ${DOMINATE} para a batalha final` : `+${prize} em dinheiro`);
+    this.onCleared();
   }
-  private get wallMax() { return WALL_HP[this.wallLevel - 1] * this.army * (1 + 0.08 * this.sk('wall')); }
+  private get wallMax() { return WALL_HP[this.wallLevel - 1] * this.army; }
   private stepWall(dt: number) {
     if (!this.has('base')) return;
     if (this.wall > 0.7) this.warned = false;
@@ -856,14 +850,14 @@ export class Game {
     if (p.dead > 0) {
       p.dead -= dt;
       if (p.dead <= 0 && this.lives <= 0) { p.dead = 1e9; this.onLose(); return; }
-      if (p.dead <= 0) { p.dead = 0; p.hp = this.hpMax; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5);
+      if (p.dead <= 0) { p.dead = 0; p.hp = 100; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5);
         p.safe = 4; // proteção ao renascer, com os ursos próximos empurrados
         for (const b of this.bears) { const d = dist(b, p); if (d < 5 && !b.dead) { b.x += ((b.x - p.x) / (d || 1)) * (5 - d); b.z += ((b.z - p.z) / (d || 1)) * (5 - d); } }
       }
       return;
     }
     p.safe = Math.max(0, p.safe - dt);
-    const sp = (this.has('boots') ? 8.6 : 6.7) * (1 + 0.03 * this.sk('pace'));
+    const sp = this.has('boots') ? 8.6 : 6.7;
     // a tela é girada 45° em relação ao mundo
     const mx = (this.move.x + this.move.y) * R2, mz = (this.move.y - this.move.x) * R2;
     p.vx += (mx * sp - p.vx) * Math.min(1, dt * 14); p.vz += (mz * sp - p.vz) * Math.min(1, dt * 14);
@@ -879,13 +873,13 @@ export class Game {
     if (this.has('base')) this.circle(p, FIRE[0], FIRE[1], 1.35);
     this.walls(p, 0.4, true);
     p.hurt += dt; p.flash = Math.max(0, p.flash - dt * 5);
-    if (p.hurt > 2.5 && (!this.biome.cold || !this.has('base') || this.inside(p))) p.hp = Math.min(this.hpMax, p.hp + dt * 14);
+    if (p.hurt > 2.5 && (!this.biome.cold || !this.has('base') || this.inside(p))) p.hp = Math.min(100, p.hp + dt * 14);
   }
   private stepAxes(dt: number) {
     const p = this.player, n = this.axes, R = this.reach;
     if (p.dead) return;
     const prev = p.spin; p.spin += dt * 6.4;
-    const dmg = (1 + 0.35 * (n - 1)) * (1 + 0.08 * this.sk('might'));
+    const dmg = 1 + 0.35 * (n - 1);
     const swept = (t: Vec, tr: number) => { // algum machado varreu este ângulo neste quadro?
       const d = dist(t, p); if (d > R + tr || d < 0.2) return false;
       const w = Math.asin(Math.min(1, tr / d)), a = Math.atan2(t.x - p.x, t.z - p.z);
@@ -1284,7 +1278,7 @@ export class Game {
         const n = Math.min(this.stackShown[r] = Math.min(this.carry[r], this.stackShown[r] + (this.stackShown[r] < this.carry[r] - 12 ? 1 : 0)), 34);
         for (let i = 0; i < n; i++) { const [x, y, z] = this.back(r, i); this.pools[r].add(x, y + this.hero.position.y, z, p.ry + (r === 'wood' ? 0 : i * 2.4), 0.82); }
       }
-      if (p.hp < this.hpMax - 1) this.bar(p.x, 2.95, p.z, p.hp / this.hpMax, 1.5, '#58d65c');
+      if (p.hp < 100 - 1) this.bar(p.x, 2.95, p.z, p.hp / 100, 1.5, '#58d65c');
     }
     // floresta: só o que aparece na tela
     for (const o of this.trees) if (this.seen(o.x, o.z)) {

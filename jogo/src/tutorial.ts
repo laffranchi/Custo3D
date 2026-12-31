@@ -75,7 +75,7 @@ export const LESSONS: Lesson[] = [
     text: g => `Passe por cima do lixo para recolher. Faltam ${g.trash.length}. Depois você pode contratar garis.`, aim: g => g.trashAt(), done: g => !g.trash.length, start: g => { g.trash = []; for (let i = 0; i < 4; i++) g.litter(); } },
   { part: GROW, icon: 'flame', show: g => g.fireAt(), why: 'Casas podem pegar fogo. Se ninguém apagar, elas são destruídas.',
     text: () => 'Corra até a casa e fique ao lado dela até o fogo apagar.', aim: g => g.fireAt(), done: g => !g.houses.some(h => h.burn), start: g => { g.houses.filter(h => h.home)[0].burn = 0.01; } },
-  { part: GROW, icon: 'star', read: true, why: 'Cada horda vencida dá estrelas. Elas melhoram o seu herói para sempre, mesmo que você perca a vila.', text: () => '', done: never },
+  { part: GROW, icon: 'crown', read: true, why: 'O objetivo é resistir às hordas até a batalha final. Se vencer, você viaja para uma nova região.', text: () => '', done: never },
 ];
 /** O que já estava construído quando a lição começa: permite continuar de onde parou. */
 export const builtBefore = (n: number) => LESSONS.slice(0, n).flatMap(l => l.pad ?? []);
