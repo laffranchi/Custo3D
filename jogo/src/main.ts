@@ -3,8 +3,8 @@ import { audio, sfx, suspend, unlock } from './audio';
 import { Game, type Save } from './game';
 import { loadIcons, svg } from './icons';
 import { biome, LAST_WAVE } from './config';
-import { type Hero, POWER_MAX, POWERS, power, SKILL_COST, SKILLS, starsFor, WIN_STARS } from './powers';
-import { $, bindInput, closeSheet, input, modal, sheet } from './ui';
+import { type Hero, SKILL_COST, SKILLS, starsFor, WIN_STARS } from './hero';
+import { $, bindInput, input, modal, sheet } from './ui';
 
 const KEY = 'lenha-e-brasa';
 const store = {
@@ -40,8 +40,7 @@ function start(save: Save) {
   const g = game;
   g.onDeath = () => { if (g.lives > 0) persist(); else store.set(KEY, null); }; // fechar o app não devolve a vida
   g.onStars = n => { hero.stars += n; keepHero(); persist(); }; // juntos: fechar o app não repete nem perde o prêmio
-  g.onOffer = () => { paused = true; input.x = input.y = 0; persist(); offer(); };
-  g.onLose = () => { paused = true; closeSheet(); lost(Math.max(0, g.wave - Number(g.fight)), g.stars); };
+  g.onLose = () => { paused = true; lost(Math.max(0, g.wave - Number(g.fight)), g.stars); };
   g.onWin = () => {
     const next = g.level + 1;
     store.set(KEY, fresh(next)); // a viagem já fica salva, mesmo fechando o app agora
@@ -61,7 +60,7 @@ const begin = (level: number) => { start(fresh(level)); persist(); play(); };
 const heroBtn = (back: () => void) => hero.stars || Object.keys(hero.up).length ? { mid: `Melhorar o herói (${hero.stars})`, onMid: () => heroScreen(back) } : {};
 function heroScreen(back: () => void) {
   sheet({
-    hero: true, title: 'Seu herói', text: `${many(hero.stars)} para gastar`, btn: 'Voltar', go: back,
+    title: 'Seu herói', text: `${many(hero.stars)} para gastar`, btn: 'Voltar', go: back,
     cards: SKILLS.map(k => {
       const level = hero.up[k.id] ?? 0, max = SKILL_COST.length, cost = SKILL_COST[level];
       return { icon: k.icon, name: k.name, text: k.text, level, max, cost: level < max ? String(cost) : 'Máximo', off: level >= max || hero.stars < cost, pick: () => {
@@ -69,13 +68,6 @@ function heroScreen(back: () => void) {
         hero.stars -= cost; hero.up[k.id] = level + 1; keepHero(); sfx('up'); heroScreen(back);
       } };
     }),
-  });
-}
-/** Poder novo depois de cada horda vencida. */
-function offer() {
-  sheet({
-    title: 'Escolha um poder', text: `+${many(starsFor(game.wave))} pela horda ${game.wave}`,
-    cards: game.offer.map(id => { const k = power(id), level = game.powers[id] ?? 0; return { icon: k.icon, name: k.name, text: k.text(level + 1), level, max: POWER_MAX, next: true, pick: () => { game.choose(id); closeSheet(); persist(); play(); } }; }),
   });
 }
 function lost(n: number, stars: number) {
@@ -86,11 +78,10 @@ function won(next: number, stars: number) {
   modal({ title: 'Vitória!', text: `${to.story}${to.rule ? ' ' + to.rule : ''} Você ganhou ${many(stars)}.`, btn: 'Viajar', go: () => begin(next), ...heroBtn(() => won(next, stars)) });
 }
 /** Pede confirmação antes de apagar o progresso; desistir volta à tela anterior. */
-const askRestart = (back: () => void) => modal({ title: 'Recomeçar?', text: 'Você perde a vila, as melhorias e os poderes. O herói e as estrelas continuam.', btn: 'Não, voltar', go: back, alt: 'Sim, apagar e recomeçar', onAlt: () => begin(1) });
+const askRestart = (back: () => void) => modal({ title: 'Recomeçar?', text: 'Você perde a vila e as melhorias. O herói e as estrelas continuam.', btn: 'Não, voltar', go: back, alt: 'Sim, apagar e recomeçar', onAlt: () => begin(1) });
 function pauseMenu() {
   paused = true; persist();
-  modal({ title: 'Pausa', text: `${biome(game.level).name}. Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, btn: 'Continuar', go: play, ...heroBtn(pauseMenu), alt: 'Recomeçar do zero', onAlt: () => askRestart(pauseMenu),
-    chips: POWERS.filter(k => game.powers[k.id]).map(k => ({ icon: k.icon, text: `${k.name}${game.powers[k.id] > 1 ? ' ' + game.powers[k.id] : ''}` })) });
+  modal({ title: 'Pausa', text: `${biome(game.level).name}. Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, btn: 'Continuar', go: play, ...heroBtn(pauseMenu), alt: 'Recomeçar do zero', onAlt: () => askRestart(pauseMenu) });
 }
 $('pause').innerHTML = svg('pause');
 $('pause').onclick = () => { if (!paused && !game.over) pauseMenu(); };

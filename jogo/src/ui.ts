@@ -64,30 +64,26 @@ export function info(d: { icon: string; name: string; text: string; status: stri
   if (el.dataset.icon !== d.icon) { el.dataset.icon = d.icon; el.children[0].innerHTML = svg(d.icon); }
   [d.name, d.text, d.status].forEach((t, i) => { el.children[1].children[i].textContent = t; });
 }
-export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void; chips?: { icon: string; text: string }[] }
+export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void }
 export function modal(o: Screen) {
   $('mTitle').textContent = o.title; $('mText').textContent = o.text; $('mGo').textContent = o.btn;
   $('mAlt').textContent = o.alt ?? ''; $('mAlt').hidden = !o.alt;
   $('mMid').innerHTML = o.mid ? svg('star') + o.mid : ''; $('mMid').hidden = !o.mid;
-  $('mChips').innerHTML = (o.chips ?? []).map(c => `<span>${svg(c.icon)}${c.text}</span>`).join('');
   $('modal').hidden = false;
   const close = (f?: () => void) => () => { $('modal').hidden = true; f?.(); };
   $('mGo').onclick = close(o.go); $('mMid').onclick = close(o.onMid); $('mAlt').onclick = close(o.onAlt);
 }
-export interface Card { icon: string; name: string; text: string; level: number; max: number; next?: boolean; cost?: string; off?: boolean; pick: () => void }
-/** Folha de cartões: escolha de poder e melhorias do herói. */
-export function sheet(o: { title: string; text: string; cards: Card[]; hero?: boolean; btn?: string; go?: () => void }) {
+export interface Card { icon: string; name: string; text: string; level: number; max: number; cost: string; off: boolean; pick: () => void }
+/** Folha de cartões com as melhorias do herói. */
+export function sheet(o: { title: string; text: string; cards: Card[]; btn: string; go: () => void }) {
   const el = $('sheet'), fresh = el.hidden;
-  el.className = o.hero ? 'hero' : '';
   $('sTitle').textContent = o.title; $('sText').innerHTML = svg('star') + o.text;
-  $('sList').innerHTML = o.cards.map(c => `<button class="card"${c.off ? ' disabled' : ''}>${svg(c.icon)}<div><b>${c.name}</b><span>${c.text}</span><i aria-label="Nível ${c.level} de ${c.max}">${Array.from({ length: c.max }, (_, i) => `<u class="${i < c.level ? 'on' : c.next && i === c.level ? 'new' : ''}"></u>`).join('')}</i></div>${c.cost ? `<em>${/^\d/.test(c.cost) ? svg('star') : ''}${c.cost}</em>` : ''}</button>`).join('');
-  const since = performance.now();
-  [...$('sList').children].forEach((b, i) => { (b as HTMLElement).onclick = () => { if (!o.hero && performance.now() - since < 450) return; o.cards[i].pick(); }; }); // ignora o toque que já vinha do jogo
-  $('sGo').hidden = !o.btn; $('sGo').textContent = o.btn ?? ''; $('sGo').onclick = () => { el.hidden = true; o.go?.(); };
+  $('sList').innerHTML = o.cards.map(c => `<button class="card"${c.off ? ' disabled' : ''}>${svg(c.icon)}<div><b>${c.name}</b><span>${c.text}</span><i aria-label="Nível ${c.level} de ${c.max}">${Array.from({ length: c.max }, (_, i) => `<u class="${i < c.level ? 'on' : ''}"></u>`).join('')}</i></div><em>${/^\d/.test(c.cost) ? svg('star') : ''}${c.cost}</em></button>`).join('');
+  [...$('sList').children].forEach((b, i) => { (b as HTMLElement).onclick = o.cards[i].pick; });
+  $('sGo').textContent = o.btn; $('sGo').onclick = () => { el.hidden = true; o.go(); };
   el.hidden = false;
   if (fresh) el.scrollTop = 0;
 }
-export const closeSheet = () => { $('sheet').hidden = true; };
 /** Faixa única no topo: conta o tempo até a horda e, durante ela, quanto falta vencer. */
 export function waveBar(show: boolean, n = 0, k = 0, fight = false, last = false) {
   const el = $('wave');
