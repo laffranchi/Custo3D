@@ -52,6 +52,18 @@ export function hint(t: string) {
   if (t) $('hint').textContent = t;
   $('hint').classList.toggle('on', !!t);
 }
+let infoNow = '';
+/** Cartão da melhoria mais próxima: o que faz e quanto falta. */
+export function info(d: { icon: string; name: string; text: string; status: string; ok: boolean } | null) {
+  const el = $('info'), key = d ? d.name + d.status : '';
+  if (key === infoNow) return;
+  infoNow = key;
+  el.classList.toggle('on', !!d);
+  if (!d) return;
+  el.classList.toggle('ok', d.ok);
+  if (el.dataset.icon !== d.icon) { el.dataset.icon = d.icon; el.children[0].innerHTML = svg(d.icon); }
+  [d.name, d.text, d.status].forEach((t, i) => { el.children[1].children[i].textContent = t; });
+}
 export function modal(title: string, text: string, btn: string, go: () => void, alt?: string, onAlt?: () => void) {
   $('mTitle').textContent = title; $('mText').textContent = text; $('mGo').textContent = btn;
   $('mAlt').textContent = alt ?? ''; $('mAlt').hidden = !alt;
@@ -60,11 +72,11 @@ export function modal(title: string, text: string, btn: string, go: () => void, 
   $('mGo').onclick = close(go); $('mAlt').onclick = close(onAlt);
 }
 /** Faixa única no topo: conta o tempo até a horda e, durante ela, quanto falta vencer. */
-export function waveBar(show: boolean, n = 0, k = 0, fight = false) {
+export function waveBar(show: boolean, n = 0, k = 0, fight = false, last = false) {
   const el = $('wave');
   el.hidden = !show;
   if (!show) return;
-  const t = 'Horda ' + n;
+  const t = last ? 'Batalha final' : 'Horda ' + n;
   if (el.firstElementChild!.textContent !== t) el.firstElementChild!.textContent = t;
   el.classList.toggle('fight', fight);
   (el.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;

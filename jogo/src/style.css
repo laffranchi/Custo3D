@@ -37,6 +37,15 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 .bub.down em{background:#e2463f;color:#fff}
 #hint{left:16px;right:16px;bottom:calc(var(--b) + 9vh);margin:0;text-align:center;font-size:21px;line-height:1.2;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;transition:opacity .3s;opacity:0}
 #hint.on{opacity:1}
+#info{position:fixed;left:50%;bottom:calc(var(--b) + 5vh);width:min(calc(100vw - 28px),400px);display:flex;align-items:center;gap:12px;padding:12px 16px 13px 12px;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 4px 0 #2b243055;pointer-events:none;opacity:0;transform:translate(-50%,16px);transition:opacity .18s,transform .22s}
+#info.on{opacity:1;transform:translateX(-50%)}
+#info svg{display:block;width:54px;height:54px}
+#info b,#info span,#info em{display:block;font-weight:400;font-style:normal;line-height:1.2}
+#info b{font-size:21px}
+#info span{font-family:system-ui,sans-serif;font-weight:600;font-size:16px;margin:3px 0 5px;text-wrap:pretty}
+#info em{font-size:17px;color:#b3402f}
+#info.ok em{color:#23752d}
+@media(orientation:portrait){#banner{top:calc(var(--t) + 232px)}}
 #stick{width:112px;height:112px;margin:-56px;border-radius:50%;border:4px solid #ffffffb0;background:#ffffff26;opacity:0;transition:opacity .15s}
 #stick.on{opacity:1}
 #stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0003}

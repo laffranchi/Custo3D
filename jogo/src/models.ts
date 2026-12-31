@@ -27,7 +27,7 @@ function part(geo: THREE.BufferGeometry, color: string, o: PartOpts = {}) {
   ));
   return g;
 }
-const merge = (g: THREE.BufferGeometry[]) => mergeGeometries(g)!;
+export const merge = (g: THREE.BufferGeometry[]) => mergeGeometries(g)!;
 const box = (w: number, h: number, d: number, r = 0.08) =>
   new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 const cyl = (r1: number, r2: number, h: number, n = 12) => new THREE.CylinderGeometry(r1, r2, h, n);
@@ -118,7 +118,19 @@ export const cashGeo = () => merge([
 ]);
 
 // ---------- cenário ----------
-export function treeGeo() {
+export function treeGeo(kind: 'pine' | 'snow' | 'palm' | 'burnt' = 'pine') {
+  if (kind === 'palm') return merge([
+    ...[0, 1, 2, 3].map(i => part(cyl(0.2 - i * 0.02, 0.25 - i * 0.02, 0.72, 8), i % 2 ? '#b57a45' : '#a0683a', { p: [i * i * 0.04, 0.34 + i * 0.66, 0], r: [0, 0, -i * 0.07] })),
+    ...[0, 1, 2, 3, 4, 5, 6].map(i => { const a = (i / 7) * PI * 2, c = Math.cos(a), n = Math.sin(a); return part(ball(0.5, 7, 5), '#2f9b46', { p: [0.4 + c * 0.72, 2.85, n * 0.72], r: [0, -a, -0.42], s: [1.75, 0.2, 0.5], top: '#8fd658' }); }),
+    ...[0, 2, 4].map(i => part(ball(0.16, 7, 6), '#8a4f2c', { p: [0.4 + Math.cos(i) * 0.26, 2.68, Math.sin(i) * 0.26] })),
+  ]);
+  if (kind === 'burnt') return merge([
+    part(cyl(0.12, 0.34, 2.5, 7), '#3a2f38', { p: [0, 1.2, 0], top: '#574650' }),
+    ...[[0.45, 1.5, -0.8, 0], [-0.42, 1.9, 0.85, 1], [0.32, 2.35, -0.6, 2], [-0.2, 2.6, 0.35, 0.5]].map(([x, y, z, a]) => part(cyl(0.04, 0.11, 1.05, 6), '#46393f', { p: [x, y, 0], r: [a * 0.3, 0, z], top: '#6a5560' })),
+    part(cyl(0.3, 0.37, 0.16, 7), '#ff8a1f', { p: [0, 0.35, 0] }), part(cyl(0.24, 0.28, 0.1, 7), '#ffd23e', { p: [0, 0.85, 0] }),
+    part(ball(0.13, 6, 5), '#ff5a1f', { p: [0.82, 1.86, 0] }), part(ball(0.12, 6, 5), '#ff8a1f', { p: [-0.8, 2.24, 0.1] }),
+  ]);
+  const cold = kind === 'snow';
   const tier = (y: number, r: number, h: number, a: string, b: string) => {
     const pts = [[0, h], [r * 0.3, h * 0.86], [r * 0.68, h * 0.42], [r, h * 0.08], [r * 0.93, -0.12], [r * 0.5, 0], [0, 0]]
       .map(([x, yy]) => new THREE.Vector2(x, yy)).reverse();
@@ -126,9 +138,9 @@ export function treeGeo() {
   };
   return merge([
     part(cyl(0.2, 0.28, 0.9, 8), '#a35a38', { p: [0, 0.4, 0] }),
-    tier(0.7, 1.15, 1.25, '#14803f', '#2fa548'),
-    tier(1.45, 0.92, 1.1, '#1c9444', '#48bb4c'),
-    tier(2.15, 0.64, 0.95, '#2aa548', '#84d95a'),
+    tier(0.7, 1.15, 1.25, cold ? '#4f9c8d' : '#14803f', cold ? '#ffffff' : '#2fa548'),
+    tier(1.45, 0.92, 1.1, cold ? '#8cc6bd' : '#1c9444', cold ? '#ffffff' : '#48bb4c'),
+    tier(2.15, 0.64, 0.95, cold ? '#d3ebf0' : '#2aa548', cold ? '#ffffff' : '#84d95a'),
   ]);
 }
 export const stumpGeo = () => merge([

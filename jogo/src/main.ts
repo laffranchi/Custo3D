@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { audio, suspend, unlock } from './audio';
 import { Game, type Save } from './game';
 import { loadIcons, svg } from './icons';
+import { biome } from './config';
 import { $, bindInput, input, modal } from './ui';
 
 const KEY = 'lenha-e-brasa';
@@ -23,9 +24,12 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   game?.resize(innerWidth, innerHeight);
 }
+const none = () => ({ wood: 0, meat: 0, gem: 0 });
+/** Começo de jornada em um novo lugar: tudo do zero. */
+const fresh = (level: number): Save => ({ v: 1, level, cash: 0, carry: none(), pile: none(), table: none(), bank: 0, owned: [], paid: {} });
 function start(save: Save | null, level = 1) {
   game?.dispose();
-  game = new Game();
+  game = new Game(save?.level ?? level);
   game.load(save, level);
   const g = game;
   g.onDeath = () => { if (g.lives > 0) persist(); else store.set(KEY, null); }; // fechar o app não devolve a vida
@@ -34,15 +38,15 @@ function start(save: Save | null, level = 1) {
     const n = Math.max(0, g.wave - Number(g.fight));
     modal('Fim de jogo', `Suas 3 vidas acabaram. A vila resistiu a ${n} ${n === 1 ? 'horda' : 'hordas'}.`, 'Recomeçar do zero', () => { start(null); paused = false; persist(); });
   };
-  g.onWin = () => setTimeout(() => {
-    if (g !== game || g.lives <= 0) return;
-    paused = true;
-    game.over = false;
-    persist();
-    const next = game.level + 1;
-    modal('Urso-Rei vencido!', `Sua vila resistiu a ${game.wave} hordas. Continue aqui, com hordas cada vez maiores, ou recomece na floresta ${next}, onde tudo vende por ${25 * (next - 1)}% a mais.`,
-      'Continuar na vila', () => { paused = false; }, 'Ir para a próxima floresta', () => { start(null, next); paused = false; persist(); });
-  }, 2600);
+  g.onWin = () => {
+    const next = g.level + 1, to = biome(next);
+    store.set(KEY, fresh(next)); // a viagem já fica salva, mesmo fechando o app agora
+    setTimeout(() => {
+      if (g !== game) return;
+      paused = true;
+      modal('Vitória!', `${to.story}${to.rule ? ' ' + to.rule : ''}`, 'Viajar', () => { start(fresh(next)); persist(); play(); });
+    }, 3400);
+  };
   resize();
 }
 const persist = () => { if (game && !game.over) store.set(KEY, game.save()); };
@@ -57,7 +61,7 @@ const askRestart = (back: () => void) => modal('Recomeçar?', 'Você perde a vil
   'Não, voltar', back, 'Sim, apagar e recomeçar', () => { start(null); persist(); play(); });
 function pauseMenu() {
   paused = true; persist();
-  modal('Pausa', `Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, 'Continuar', play, 'Recomeçar do zero', () => askRestart(pauseMenu));
+  modal('Pausa', `${biome(game.level).name}. Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, 'Continuar', play, 'Recomeçar do zero', () => askRestart(pauseMenu));
 }
 $('pause').innerHTML = svg('pause');
 $('pause').onclick = () => { if (!paused && !game.over) pauseMenu(); };
@@ -89,7 +93,7 @@ async function boot() {
   addEventListener('pagehide', persist);
   setInterval(() => { if (!paused) persist(); }, 4000);
   bindInput(canvas, unlock);
-  const home = () => modal('Lenha & Brasa', save ? `Sua vila na floresta ${save.level} está esperando.` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.', save ? 'Continuar' : 'Jogar', play, save ? 'Recomeçar do zero' : undefined, () => askRestart(home));
+  const home = () => modal('Lenha & Brasa', save ? `${biome(save.level).name}: ${save.owned.length ? 'sua vila está esperando.' : 'uma nova vila espera por você.'}` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.', save ? 'Continuar' : 'Jogar', play, save ? 'Recomeçar do zero' : undefined, () => askRestart(home));
   home();
   if (import.meta.env.DEV) Object.assign(window, { __g: () => game, __pause: (v: boolean) => { paused = v; }, __render: () => { game.draw(0.016); renderer.render(game.scene, game.camera); } });
   requestAnimationFrame(frame);
