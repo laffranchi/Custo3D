@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Lenha &amp; Brasa</string>
+    <string name="title_activity_main">Lenha &amp; Brasa</string>
+    <string name="package_name">com.lenhaebrasa.app</string>
+    <string name="custom_url_scheme">com.lenhaebrasa.app</string>
+</resources>

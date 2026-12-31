@@ -1,0 +1,79 @@
+import type { Res } from './config';
+import { svg } from './icons';
+export const $ = (id: string) => document.getElementById(id)!;
+
+type K = Res | 'cash';
+const pills: Partial<Record<K, { el: HTMLElement; b: HTMLElement; v: number }>> = {};
+/** Um recurso só aparece no placar depois que o jogador o descobre. */
+export function setRes(k: K, v: number) {
+  let p = pills[k];
+  if (!p) {
+    if (!v) return;
+    const el = document.createElement('div');
+    el.className = 'pill';
+    el.style.order = String(['wood', 'meat', 'gem', 'cash'].indexOf(k));
+    el.innerHTML = svg(k) + '<b></b>';
+    $('res').append(el);
+    p = pills[k] = { el, b: el.lastElementChild as HTMLElement, v: -1 };
+  }
+  if (p.v === v) return;
+  if (v > p.v) { p.el.classList.remove('bump'); void p.el.offsetWidth; p.el.classList.add('bump'); }
+  p.v = v;
+  p.el.style.display = v || k === 'cash' ? '' : 'none'; // sem carga, sem placar
+  p.b.textContent = v >= 10000 ? (v / 1000).toFixed(1).replace('.', ',') + ' mil' : String(v);
+}
+let hintNow = '';
+export function hint(t: string) {
+  if (t === hintNow) return;
+  hintNow = t;
+  if (t) $('hint').textContent = t;
+  $('hint').classList.toggle('on', !!t);
+}
+export function modal(title: string, text: string, btn: string, go: () => void) {
+  $('mTitle').textContent = title; $('mText').textContent = text; $('mGo').textContent = btn;
+  $('modal').hidden = false;
+  $('mGo').onclick = () => { $('modal').hidden = true; go(); };
+}
+
+/** Joystick flutuante: aparece onde o dedo encosta. Teclado também funciona. */
+export const input = { x: 0, y: 0 };
+export function bindInput(target: HTMLElement, onStart: () => void) {
+  const st = $('stick'), nub = st.firstElementChild as HTMLElement, R = 52;
+  let id = -1, ox = 0, oy = 0;
+  target.addEventListener('pointerdown', e => {
+    onStart();
+    if (id >= 0) return;
+    id = e.pointerId; ox = e.clientX; oy = e.clientY;
+    try { target.setPointerCapture(id); } catch { /* ponteiro já solto */ }
+    st.style.left = ox + 'px'; st.style.top = oy + 'px'; nub.style.transform = '';
+    st.classList.add('on');
+  });
+  target.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    let dx = e.clientX - ox, dy = e.clientY - oy;
+    const d = Math.hypot(dx, dy);
+    if (d > R) { // a base acompanha o dedo, então inverter a direção é imediato
+      ox += dx * (1 - R / d); oy += dy * (1 - R / d); dx *= R / d; dy *= R / d;
+      st.style.left = ox + 'px'; st.style.top = oy + 'px';
+    }
+    nub.style.transform = `translate(${dx}px,${dy}px)`;
+    const m = Math.hypot(dx, dy) / R;
+    if (m < 0.14) { input.x = input.y = 0; return; }
+    const k = Math.min(1, m * 1.5) / m;
+    input.x = (dx / R) * k; input.y = (dy / R) * k;
+  });
+  const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; input.x = input.y = 0; st.classList.remove('on'); } };
+  target.addEventListener('pointerup', end);
+  target.addEventListener('pointercancel', end);
+  target.addEventListener('contextmenu', e => e.preventDefault());
+  const keys = new Set<string>();
+  const upd = () => {
+    const h = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+    input.x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft');
+    input.y = h('KeyS', 'ArrowDown') - h('KeyW', 'ArrowUp');
+    const m = Math.hypot(input.x, input.y); if (m > 1) { input.x /= m; input.y /= m; }
+  };
+  addEventListener('keydown', e => { if (/^(Key[WASD]|Arrow)/.test(e.code)) { onStart(); keys.add(e.code); upd(); } });
+  addEventListener('keyup', e => { if (keys.delete(e.code)) upd(); });
+  addEventListener('blur', () => { keys.clear(); input.x = input.y = 0; });
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <g transform="translate(512 512) scale(0.84) translate(-508 -494)" stroke="#3b2313" stroke-width="22" stroke-linejoin="round" stroke-linecap="round">
+    <!-- chama -->
+    <path fill="#ff7a1a" d="M512 214 C540 300 664 350 690 470 C696 440 712 420 732 408 C722 470 764 512 756 590 C746 700 640 758 512 758 C384 758 278 700 268 590 C260 508 300 450 342 412 C340 450 352 478 376 494 C368 380 488 330 512 214 Z"/>
+    <path fill="#ffd23f" stroke="none" d="M520 420 C540 500 640 536 640 630 C640 700 584 736 512 736 C440 736 386 700 386 630 C386 570 424 536 446 510 C450 540 464 556 482 564 C470 508 496 462 520 420 Z"/>
+    <!-- lenha da fogueira -->
+    <g transform="rotate(14 512 724)"><rect x="300" y="694" width="424" height="66" rx="33" fill="#8a4f24"/></g>
+    <g transform="rotate(-14 512 724)">
+      <rect x="300" y="694" width="424" height="66" rx="33" fill="#a8652f"/>
+      <ellipse cx="691" cy="727" rx="22" ry="25" fill="#f2c27b" stroke-width="12"/>
+    </g>
+    <!-- machado -->
+    <g transform="translate(512 500) rotate(42)">
+      <rect x="-31" y="-262" width="62" height="546" rx="30" fill="#c98a43"/>
+      <path fill="none" stroke="#8a4f24" stroke-width="12" d="M-4 -90 V150"/>
+      <path fill="#5b3418" d="M-34 206 H34 V254 Q34 286 0 286 Q-34 286 -34 254 Z"/>
+      <path fill="#e8eef2" d="M-44 -244 H-86 C-126 -260 -150 -286 -188 -296 C-236 -220 -236 -110 -188 -34 C-150 -46 -126 -74 -86 -96 H-44 Z"/>
+      <path fill="#aab8c2" stroke="none" d="M-180 -272 C-214 -208 -214 -122 -180 -58 C-166 -66 -156 -74 -146 -84 C-166 -134 -166 -196 -146 -246 C-156 -256 -168 -266 -180 -272 Z"/>
+      <rect x="-48" y="-252" width="112" height="164" rx="20" fill="#d6453d"/>
+    </g>
+  </g>
+</svg>

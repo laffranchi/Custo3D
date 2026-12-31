@@ -1,0 +1,26 @@
+const S = 'stroke="#2b2430" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const raw: Record<string, string> = {
+  wood: `<g ${S}><path d="M14 20 44 12q8 4 8 14t-8 16L16 50q-9-3-9-15t7-15z" fill="#9a5a34"/><ellipse cx="16" cy="35" rx="9" ry="15" fill="#f0b97e"/></g><ellipse cx="16" cy="35" rx="4" ry="8" fill="none" stroke="#b87542" stroke-width="2.5"/>`,
+  meat: `<g ${S}><path d="M8 34C8 18 26 10 40 13s18 14 15 23-16 5-22 11-25 3-25-13z" fill="#fbe3d3"/></g><path d="M14 34c0-11 14-17 25-15s13 9 11 14-13 3-19 9-17 2-17-8z" fill="#e0475c"/><circle cx="38" cy="26" r="4" fill="#fff4e6"/>`,
+  gem: `<g ${S}><path d="M18 12h28l12 15-26 28L6 27z" fill="#8a5cff"/></g><path d="M20 15h24l-6 12H26z" fill="#cbb8ff"/><path d="M26 28h12l-6 22z" fill="#6b43e6"/>`,
+  cash: `<g ${S}><rect x="5" y="16" width="54" height="32" rx="5" fill="#35a64a"/></g><circle cx="32" cy="32" r="9" fill="#d8f5a8"/><circle cx="14" cy="32" r="3" fill="#d8f5a8"/><circle cx="50" cy="32" r="3" fill="#d8f5a8"/>`,
+  axe: `<g ${S}><path d="M16 56 40 16l6 4-24 40z" fill="#b87542"/><path d="M34 22 40 8q14-2 18 14-3 10-14 14z" fill="#eef3fb"/></g>`,
+  bow: `<g ${S}><path d="M10 14Q46 10 50 54" fill="none" stroke-width="10"/><path d="M10 14Q46 10 50 54" fill="none" stroke="#ffc23c" stroke-width="5"/><path d="M10 14 50 54" stroke="#fff"/><path d="M14 50 44 20" stroke-width="7"/><path d="M14 50 44 20" stroke="#fff" stroke-width="3"/><path d="m40 12 14-2-2 14z" fill="#eef3fb"/></g>`,
+  worker: `<g ${S}><path d="M12 58q0-20 20-20t20 20z" fill="#e8474a"/><circle cx="32" cy="27" r="12" fill="#ffcf9f"/><path d="M8 22h48q-6-4-12-4-2-12-12-12T20 18q-6 0-12 4z" fill="#ffd66b"/></g>`,
+  belt: `<g ${S}><rect x="4" y="30" width="56" height="20" rx="10" fill="#8f96ad"/><circle cx="15" cy="40" r="4" fill="#fff"/><circle cx="32" cy="40" r="4" fill="#fff"/><circle cx="49" cy="40" r="4" fill="#fff"/><path d="M14 18h24V9l14 13-14 0z" fill="#ffc23c"/></g>`,
+  pick: `<g ${S}><path d="M14 56 40 22l5 4-26 34z" fill="#b87542"/><path d="M18 10q28-4 40 26-16-16-40-26z" fill="#dfe6f5"/></g>`,
+  boot: `<g ${S}><path d="M20 8h20v26l16 8v12H18z" fill="#c9703a"/><path d="M18 48h38v7H18z" fill="#fff"/><path d="M4 20h9M2 32h11M6 44h7" stroke="#fff" stroke-width="4"/></g>`,
+  flame: `<g ${S}><path d="M32 5q20 18 18 34T32 59 14 40q0-10 8-17 2 7 6 8 0-14 4-26z" fill="#ff7a1f"/></g><path d="M32 32q10 9 8 17t-8 8-8-8 8-17z" fill="#ffe05c"/>`,
+  crown: `<g ${S}><path d="M8 50 5 18l14 12L32 9l13 21 14-12-3 32z" fill="#ffc52e"/></g><circle cx="32" cy="39" r="5" fill="#e0475c"/>`,
+  expand: `<g ${S} fill="#fff"><path d="M32 4 42 16H36V26H28V16H22zM32 60 22 48H28V38H36V48H42zM4 32 16 22V28H26V36H16V42zM60 32 48 42V36H38V28H48V22z"/></g>`,
+  sound: `<path d="M8 24h12L36 10v44L20 40H8z" fill="#fff"/><path d="M44 22q8 10 0 20M51 14q14 18 0 36" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
+  mute: `<path d="M8 24h12L36 10v44L20 40H8z" fill="#fff"/><path d="m44 24 14 16m0-16L44 40" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
+};
+export const svg = (k: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${raw[k]}</svg>`;
+export const images: Record<string, HTMLImageElement> = {};
+export const loadIcons = () => Promise.all(Object.keys(raw).map(k => new Promise<void>(ok => {
+  const i = new Image();
+  i.onload = i.onerror = () => ok();
+  i.src = 'data:image/svg+xml,' + encodeURIComponent(svg(k));
+  images[k] = i;
+})));
