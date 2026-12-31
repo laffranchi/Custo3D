@@ -371,6 +371,8 @@ export const wolfGeo = () => merge([
     part(ball(0.06, 6, 5), '#ffd23e', { p: [s * 0.15, 1.2, 1.08] }),
   ]),
 ]);
+/** Lenço vermelho que separa o lobo aliado dos lobos da horda. */
+export const scarfGeo = () => merge([part(new THREE.TorusGeometry(0.42, 0.13, 6, 12), '#f0414b', { p: [0, 1, 0.55], r: [0.35, 0, 0] }), part(box(0.34, 0.4, 0.1, 0.04), '#f0414b', { p: [0, 1.36, 0.2], r: [-0.9, 0, 0] })]);
 export const boarGeo = () => merge([
   part(box(0.95, 0.9, 1.5, 0.36), '#4a3a44', { p: [0, 0.85, -0.05], top: '#75606c' }),
   part(box(0.24, 0.3, 1.25, 0.08), '#2f242b', { p: [0, 1.33, -0.05] }),

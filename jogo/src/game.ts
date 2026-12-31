@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as A from './models';
 import { Pool, solid } from './models';
 import { ARMY_UP, BAG, BELTS, biome, CALM, CASH, DOMINATE, DOMINATE_FROM, ECONOMY, FIRE, FOES, FRONT, GATE_W, GATE_Z, H, HORDE_MAX, INFO, LANE, LAST_WAVE, LIVES, MINE, PILE, PRICE, REHIRE, RES, TOWERS, TOWN_UP, WALL_HP, WING, type Foe, type Res, type Side, type Upgrade } from './config';
+import { type Hero, POWER_MAX, POWERS, starsFor, WIN_STARS } from './powers';
 import { images, svg } from './icons';
 import { $, alarm, banner, hint, info, setLives, setMood, setRes, waveBar } from './ui';
 import { buzz, sfx } from './audio';
@@ -9,7 +10,7 @@ import { buzz, sfx } from './audio';
 type Kind = Res | 'cash';
 interface Vec { x: number; z: number }
 interface Target extends Vec { hp: number; shake: number; cd: number; grow: number; s: number; ry: number }
-interface Bear extends Vec { hp: number; max: number; ry: number; s: number; cd: number; flash: number; seen: number; walk: number; slot: number; side: Side; foe: Foe; boss: boolean; horde: boolean; in: boolean; dead: number; lunge: number; kx: number; kz: number }
+interface Bear extends Vec { hp: number; max: number; ry: number; s: number; cd: number; flash: number; seen: number; walk: number; slot: number; side: Side; foe: Foe; boss: boolean; horde: boolean; in: boolean; dead: number; lunge: number; kx: number; kz: number; slow: number }
 interface Item { k: Kind; x: number; y: number; z: number; fx: number; fy: number; fz: number; t: number; dur: number; to: () => [number, number, number]; done?: () => void; ry: number }
 interface Ground extends Vec { k: Res; y: number; vy: number; vx: number; vz: number; age: number }
 interface Client extends Vec { res: Res; need: number; got: number; cd: number; leaving: boolean; look: number; walk: number; ry: number; show: number }
@@ -21,11 +22,13 @@ interface Tower { at: [Side, number]; x: number; z: number; cd: number; head: TH
 interface Hunter extends Vec { hp: number; cd: number; ry: number; walk: number; kick: number; post: number }
 interface House { x: number; z: number; r: number; mesh: THREE.Mesh; home: boolean; burn: number; water: number; ruin: boolean; wood: number }
 interface Helper extends Vec { job: 'sweep' | 'mason' | 'fire'; t: number; ry: number; walk: number }
+/** Lobo que acompanha o herói. */
+interface Ally extends Vec { cd: number; ry: number; walk: number; bite: number }
 interface Bolt { x: number; y: number; z: number; b: Bear; dmg: number; kind: 'bolt' | 'fire' | 'ball'; splash: number }
 interface Chip { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; s: number; c: string; g: number }
 interface Pad { u: Upgrade; cost: number; paid: number; group: THREE.Group; fill: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: number; pop: number; dwell: number }
 
-export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number; sold?: Record<Res, number>; trash?: number; lives?: number; hunters?: number; flanks?: [number, number]; streak?: number }
+export interface Save { v: 1; level: number; cash: number; carry: Record<Res, number>; pile: Record<Res, number>; table: Record<Res, number>; bank: number; owned: string[]; paid: Record<string, number>; wave?: number; ranks?: Record<string, number>; wall?: number; sold?: Record<Res, number>; trash?: number; lives?: number; hunters?: number; flanks?: [number, number]; streak?: number; powers?: Record<string, number>; offer?: string[]; stars?: number }
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -121,8 +124,26 @@ export class Game {
   private pops: { el: HTMLElement; x: number; y: number; z: number; t: number }[] = [];
   private view = { w: 1, h: 1, hw: 7, hh: 14 };
   goalText = '';
+  /** Poderes desta jornada, com o nível de cada um. */
+  powers: Record<string, number> = {};
+  /** Cartas à espera da escolha. Ficam no save, então fechar o app não troca as opções. */
+  offer: string[] = [];
+  private offerT = 0;
+  onOffer: () => void = () => {};
+  /** Estrelas ganhas nesta jornada; o total fica com o herói. */
+  stars = 0;
+  onStars: (n: number) => void = () => {};
+  private allies: Ally[] = [];
+  private pAlly: Pool; private pScarf: Pool;
+  private hits = 0;
+  private rainCd = 4;
+  private guard = 0;
 
-  constructor(level = 1) {
+  private pw = (id: string) => this.powers[id] ?? 0;
+  private sk = (id: string) => this.champ.up[id] ?? 0;
+  get hpMax() { return 100 + 12 * this.sk('life'); }
+
+  constructor(level = 1, private champ: Hero = { stars: 0, up: {} }) {
     const s = this.scene;
     this.level = level;
     s.background = new THREE.Color(this.biome.sky);
@@ -144,6 +165,8 @@ export class Game {
     this.pBear = new Pool(s, A.bearGeo(), 60, { outline: 0.055, tint: true });
     this.pLeg = new Pool(s, A.bearLegGeo(), 260, { outline: 0.05, tint: true });
     this.pWolf = new Pool(s, A.wolfGeo(), 60, { tint: true });
+    this.pAlly = new Pool(s, A.wolfGeo(), 3, { tint: true });
+    this.pScarf = new Pool(s, A.scarfGeo(), 3, { outline: 0.03 });
     this.pBoar = new Pool(s, A.boarGeo(), 60, { tint: true });
     this.pArmor = new Pool(s, A.armorGeo(), 40);
     this.pHunter = new Pool(s, A.folkGeo('#3f8a43', 'pena', '#2f6b35'), 8);
@@ -162,7 +185,7 @@ export class Game {
     this.pMiner = new Pool(s, A.folkGeo('#4a5a7a', 'capacete', '#ffb52e'), 6);
     this.pFoot = new Pool(s, A.smallLegGeo(), 90, { outline: 0.03 });
     this.pAxe = new Pool(s, A.axeGeo(), 18, { outline: 0.035 });
-    this.pBolt = new Pool(s, A.boltGeo(), 40, { outline: 0.03 });
+    this.pBolt = new Pool(s, A.boltGeo(), 60, { outline: 0.03 });
     const flat = (color = '#fff') => new THREE.MeshBasicMaterial({ color });
     this.pChip = new Pool(s, new THREE.IcosahedronGeometry(0.5, 0), 500, { outline: 0, mat: flat(), shadow: false, tint: true });
     const bar = new THREE.PlaneGeometry(1, 1);
@@ -339,7 +362,7 @@ export class Game {
   get size() { return [1, 2, 3, 4].filter(i => this.has('expand' + i)).length; }
   /** Vagas de caçador já compradas, vivos ou não. */
   get hired() { return 2 * ['hunters', 'hunters2', 'hunters3', 'hunters4'].filter(this.has).length; }
-  get bag() { return BAG[Number(this.has('bag')) + Number(this.has('bag2'))]; }
+  get bag() { return BAG[Number(this.has('bag')) + Number(this.has('bag2'))] + 5 * this.sk('pack'); }
   get held() { return this.carry.wood + this.carry.meat + this.carry.gem; }
   /** Sujeira e casas destruídas espantam clientes e derrubam os preços. */
   get mood() { return Math.max(0.35, 1 - this.trash.length * 0.016 - this.houses.filter(h => h.ruin).length * 0.12); }
@@ -352,7 +375,7 @@ export class Game {
     const back = zero(); // o que está em trânsito volta para a pilha de origem
     for (const [r, b] of this.belts) back[r] += b.d.length;
     for (const g of this.ground) back[g.k]++;
-    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.sides[0].hp, flanks: [this.sides[1].hp, this.sides[2].hp], streak: this.streak, sold: { ...this.sold }, trash: this.trash.length, lives: this.lives, hunters: this.hunters.length };
+    return { v: 1, level: this.level, cash: this.cash, carry: { ...this.carry }, pile: { wood: this.pile.wood + back.wood, meat: this.pile.meat + back.meat, gem: this.pile.gem + back.gem }, table: { ...this.table }, bank: this.bank, owned: [...this.owned], paid: { ...this.paid }, wave: this.wave - Number(this.fight), ranks: { ...this.ranks }, wall: this.sides[0].hp, flanks: [this.sides[1].hp, this.sides[2].hp], streak: this.streak, sold: { ...this.sold }, trash: this.trash.length, lives: this.lives, hunters: this.hunters.length, powers: { ...this.powers }, offer: [...this.offer], stars: this.stars };
   }
   load(s: Save | null, level = 1) {
     this.level = s?.level ?? level;
@@ -363,6 +386,7 @@ export class Game {
       for (const id of s.owned) if (id !== 'boss') this.owned.add(id);
       delete this.paid.boss;
       this.wave = s.wave ?? 0; this.ranks = { ...s.ranks }; [s.wall, ...(s.flanks ?? [])].forEach((v, i) => { this.sides[i].hp = Math.max(0.3, v ?? 1); }); this.streak = s.streak ?? 0; this.sold = { ...zero(), ...s.sold }; this.lives = clamp(s.lives ?? LIVES, 1, LIVES);
+      this.powers = { ...s.powers }; this.offer = [...(s.offer ?? [])]; this.stars = s.stars ?? 0;
     }
     this.buildFront(); this.clearField();
     for (let i = 0; i < (s?.trash ?? 0); i++) this.litter();
@@ -375,6 +399,7 @@ export class Game {
     if (this.has('mine')) this.openMine();
     for (const r of RES) if (this.has('belt' + r[0].toUpperCase() + r.slice(1))) this.addBelt(r);
     if (!this.has('base')) for (let i = 0; i < 2; i++) this.spawnBear(-3 + i * 6, -9);
+    this.player.hp = this.hpMax; this.callWolves();
     this.syncProps();
     this.refreshPads();
   }
@@ -596,7 +621,7 @@ export class Game {
   private spawnBear(x?: number, z?: number, foe: Foe = 'bear', horde = false, side: Side = 'n') {
     const f = FOES[foe], hp = Math.max(1, Math.round(this.unit * f.hp)), boss = foe === 'king';
     const slot = side === 'n' ? (boss ? 0 : rnd(-this.W + 1, this.W - 1)) : rnd(-this.N + 1.5, -H - 1.5), at = this.spot(side, slot, -rnd(8, 10));
-    this.bears.push({ x: x ?? at[0], z: z ?? at[1], hp, max: hp, ry: 0, s: f.s * (f.s > 1.5 ? 1 : rnd(0.9, 1.07)), cd: 0, flash: 0, seen: 0, walk: rnd(0, 6), slot, side, foe, boss, horde, in: false, dead: 0, lunge: 0, kx: 0, kz: 0 });
+    this.bears.push({ x: x ?? at[0], z: z ?? at[1], hp, max: hp, ry: 0, s: f.s * (f.s > 1.5 ? 1 : rnd(0.9, 1.07)), cd: 0, flash: 0, seen: 0, walk: rnd(0, 6), slot, side, foe, boss, horde, in: false, dead: 0, lunge: 0, kx: 0, kz: 0, slow: 0 });
   }
   /** Com as alas prontas, cada horda tem uma frente principal e ataca também pelas outras. */
   private pickSide(): Side {
@@ -646,18 +671,80 @@ export class Game {
     const prize = Math.round((10 + this.wave * 6) * this.mult); this.cash += prize;
     for (const s of this.sides) s.hp = Math.min(1, s.hp + 0.25);
     sfx('win');
+    const won = starsFor(this.wave) + (last ? WIN_STARS : 0); this.stars += won;
     if (last) { // vitória: a região está salva
       this.over = true; this.shake = 1.5; buzz(200);
       for (const b of this.bears) this.burst(b.x, 0.8, b.z, 6, ['#fff', '#e8ddd0'], 4, 0.45);
       this.bears = []; this.burst(this.player.x, 2, this.player.z, 70, ['#ffd23e', '#fff', '#ff8a1f', '#48bb4c'], 11, 0.4);
-      banner('Vitória!', this.biome.name + ' está em paz'); this.onWin(); return;
+      banner('Vitória!', this.biome.name + ' está em paz'); this.onStars(won); this.onWin(); return;
     }
     const easy = this.wave >= DOMINATE_FROM && !this.breached && this.hordeMin > EASY_WALL && this.sinceSpawn < EASY_TIME;
     if (this.streak < DOMINATE) this.streak = easy ? this.streak + 1 : 0;
     if (this.streak >= DOMINATE) banner('Os animais estão em fuga!', 'Prepare-se: a próxima é a batalha final');
     else banner('Horda vencida!', easy ? `Sem dificuldade: ${this.streak} de ${DOMINATE} para a batalha final` : '+' + prize + ' de recompensa');
+    this.offer = this.draw3(); this.offerT = 1.9;
+    this.onStars(won);
   }
-  private get wallMax() { return WALL_HP[this.wallLevel - 1] * this.army; }
+  /** Três poderes diferentes entre os que ainda podem subir de nível. */
+  private draw3() {
+    const l = POWERS.filter(p => this.pw(p.id) < POWER_MAX).map(p => p.id), out: string[] = [];
+    while (out.length < 3 && l.length) out.push(...l.splice((Math.random() * l.length) | 0, 1));
+    return out;
+  }
+  choose(id: string) {
+    if (!this.offer.includes(id)) return;
+    this.powers[id] = this.pw(id) + 1; this.offer = [];
+    const p = this.player; sfx('up'); buzz(40); this.shake = Math.max(this.shake, 0.35);
+    this.burst(p.x, 1, p.z, 26, ['#ffd23e', '#fff', '#4ab8ff'], 7);
+    this.callWolves();
+  }
+  private callWolves() {
+    while (this.allies.length < this.pw('wolf')) {
+      const a = this.allies.length * 2.1, p = this.player;
+      this.allies.push({ x: p.x + Math.sin(a) * 1.8, z: p.z + Math.cos(a) * 1.8, cd: 0, ry: 0, walk: 0, bite: 0 });
+    }
+  }
+  private stepPowers(dt: number) {
+    const p = this.player;
+    if (this.offer.length && !this.over && !p.dead && (this.offerT -= dt) <= 0) { this.offerT = 1e9; this.onOffer(); }
+    this.guard = Math.max(0, this.guard - dt);
+    const rain = this.pw('rain');
+    if (rain && this.fight && (this.rainCd -= dt) <= 0) {
+      const l = this.bears.filter(b => b.horde && !b.dead && this.out(b, b.side) < 7).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, [4, 7, 10][rain - 1]);
+      this.rainCd = l.length ? 8 : 0.5;
+      for (const b of l) this.bolts.push({ x: b.x + rnd(-1, 1), y: rnd(9, 13), z: b.z + rnd(-1, 1), b, dmg: this.unit * 0.55, kind: 'fire', splash: 0 });
+      if (l.length) sfx('shoot');
+    }
+    const base = this.has('base');
+    for (const [i, w] of this.allies.entries()) {
+      w.cd -= dt; w.bite = Math.max(0, w.bite - dt * 4);
+      let foe: Bear | null = null, bd = 8;
+      if (!p.dead) for (const b of this.bears) if (!b.dead && dist(b, p) < 8.5 && (!base || this.inside(w) === this.inside(b))) { const d = dist(b, w) + (this.allies.some((o, j) => j < i && dist(o, b) < 1.6) ? 2 : 0); if (d < bd) { bd = d; foe = b; } }
+      const a = this.time * 0.25 + i * 2.1, tx = foe ? foe.x : p.x + Math.sin(a) * 2.2, tz = foe ? foe.z : p.z + Math.cos(a) * 2.2;
+      const dx = tx - w.x, dz = tz - w.z, d = Math.hypot(dx, dz), stop = foe ? 0.9 + 0.8 * foe.s : 0.6;
+      if (d > stop) { const v = Math.min(9, foe ? 8 : 2 + d * 2.2); w.x += (dx / d) * v * dt; w.z += (dz / d) * v * dt; w.walk += v * dt * 2.2; }
+      if (d > 0.3) w.ry = turn(w.ry, Math.atan2(dx, dz), dt * 10);
+      if (foe && d <= stop + 0.3 && w.cd <= 0) { w.cd = 0.7; w.bite = 1; this.hitBear(foe, 0.6 + this.unit * 0.16, true); }
+      for (const t of this.trees) if (t.grow > 0.2 && Math.abs(t.x - w.x) < 1 && Math.abs(t.z - w.z) < 1) this.circle(w, t.x, t.z, 0.75);
+      for (const t of this.towers) this.circle(w, t.x, t.z, 1.6);
+      if (base) for (const h of this.houses) this.circle(w, h.x, h.z, h.r + 0.4);
+      for (const o of this.allies) if (o !== w) this.circle(w, o.x, o.z, 1);
+      this.walls(w, 0.4, true);
+      // preso atrás de um muro ou longe demais: reaparece ao lado do herói
+      if (!p.dead && (dist(w, p) > 11 || (!foe && base && this.inside(w) !== this.inside(p) && dist(w, p) > 3.5))) { w.x = p.x - Math.sin(p.ry) * 1.3; w.z = p.z - Math.cos(p.ry) * 1.3; this.burst(w.x, 0.6, w.z, 6, ['#fff', '#c5cbdb'], 3); }
+    }
+  }
+  /** Raio que salta do animal atingido para os vizinhos. */
+  private zap(from: Bear, dmg: number, n: number) {
+    let at: Vec = from; const done = [from];
+    for (let i = 0; i < n; i++) {
+      const b = this.bears.filter(o => !o.dead && !done.includes(o) && dist(o, at) < 5).sort((a, c) => dist(a, at) - dist(c, at))[0];
+      if (!b) return;
+      for (let k = 0; k <= 7; k++) this.chips.push({ x: at.x + (b.x - at.x) * k / 7 + rnd(-0.2, 0.2), y: 1.2 + rnd(-0.25, 0.25), z: at.z + (b.z - at.z) * k / 7 + rnd(-0.2, 0.2), vx: 0, vy: 0, vz: 0, t: 0, life: 0.3, s: 0.34, c: k % 2 ? '#fff' : '#ffe94a', g: 0 });
+      done.push(b); at = b; this.hitBear(b, dmg, true);
+    }
+  }
+  private get wallMax() { return WALL_HP[this.wallLevel - 1] * this.army * (1 + 0.08 * this.sk('wall')); }
   private stepWall(dt: number) {
     if (!this.has('base')) return;
     if (this.wall > 0.7) this.warned = false;
@@ -729,7 +816,7 @@ export class Game {
   update(dt: number) {
     this.time += dt; this.fullCd -= dt;
     this.idle = this.pads.some(q => q.u.id !== 'base' && this.cash >= q.cost - q.paid) ? this.idle + dt : 0;
-    this.stepPlayer(dt); this.stepAxes(dt); this.stepHorde(dt); this.stepBears(dt); this.stepWall(dt); this.stepTown(dt); this.stepHunters(dt); this.stepTowers(dt); this.stepWorkers(dt); this.stepEconomy(dt);
+    this.stepPlayer(dt); this.stepAxes(dt); this.stepHorde(dt); this.stepBears(dt); this.stepPowers(dt); this.stepWall(dt); this.stepTown(dt); this.stepHunters(dt); this.stepTowers(dt); this.stepWorkers(dt); this.stepEconomy(dt);
     for (const t of this.trees) { t.shake *= Math.exp(-9 * dt); t.cd -= dt; if (t.grow < 1) { t.grow += t.grow < 0 ? (dt / 24) * this.biome.regrow : dt * 2.5; if (t.grow >= 0 && t.grow < 0.1 && dist(t, this.player) < 1.6) t.grow = -0.05; } }
     if (this.has('mine')) for (const c of this.crystals) { c.shake *= Math.exp(-9 * dt); c.cd -= dt; if (c.grow < 1) c.grow += c.grow < 0 ? dt / 12 : dt * 2.5; }
     for (let i = this.ground.length - 1; i >= 0; i--) {
@@ -792,14 +879,14 @@ export class Game {
     if (p.dead > 0) {
       p.dead -= dt;
       if (p.dead <= 0 && this.lives <= 0) { p.dead = 1e9; this.onLose(); return; }
-      if (p.dead <= 0) { p.dead = 0; p.hp = 100; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5);
+      if (p.dead <= 0) { p.dead = 0; p.hp = this.hpMax; p.x = this.has('base') ? FIRE[0] + 1.8 : 0; p.z = 1.8; this.burst(p.x, 1, p.z, 16, ['#fff', '#ffd23e'], 5);
         p.safe = 4; // proteção ao renascer, com os ursos próximos empurrados
         for (const b of this.bears) { const d = dist(b, p); if (d < 5 && !b.dead) { b.x += ((b.x - p.x) / (d || 1)) * (5 - d); b.z += ((b.z - p.z) / (d || 1)) * (5 - d); } }
       }
       return;
     }
     p.safe = Math.max(0, p.safe - dt);
-    const sp = this.has('boots') ? 8.6 : 6.7;
+    const sp = (this.has('boots') ? 8.6 : 6.7) * (1 + 0.03 * this.sk('pace'));
     // a tela é girada 45° em relação ao mundo
     const mx = (this.move.x + this.move.y) * R2, mz = (this.move.y - this.move.x) * R2;
     p.vx += (mx * sp - p.vx) * Math.min(1, dt * 14); p.vz += (mz * sp - p.vz) * Math.min(1, dt * 14);
@@ -815,34 +902,37 @@ export class Game {
     if (this.has('base')) this.circle(p, FIRE[0], FIRE[1], 1.35);
     this.walls(p, 0.4, true);
     p.hurt += dt; p.flash = Math.max(0, p.flash - dt * 5);
-    if (p.hurt > 2.5 && (!this.biome.cold || !this.has('base') || this.inside(p))) p.hp = Math.min(100, p.hp + dt * 14);
+    if (p.hurt > 2.5 && (!this.biome.cold || !this.has('base') || this.inside(p))) p.hp = Math.min(this.hpMax, p.hp + dt * 14);
   }
   private stepAxes(dt: number) {
     const p = this.player, n = this.axes, R = this.reach;
     if (p.dead) return;
-    const prev = p.spin; p.spin += dt * 6.4;
-    const dmg = 1 + 0.35 * (n - 1);
+    const fast = 1 + 0.2 * this.pw('spin'), prev = p.spin; p.spin += dt * 6.4 * fast;
+    const dmg = (1 + 0.35 * (n - 1)) * (1 + 0.08 * this.sk('might')) * (1 + 0.25 * this.pw('sharp'));
     const swept = (t: Vec, tr: number) => { // algum machado varreu este ângulo neste quadro?
       const d = dist(t, p); if (d > R + tr || d < 0.2) return false;
       const w = Math.asin(Math.min(1, tr / d)), a = Math.atan2(t.x - p.x, t.z - p.z);
       for (let i = 0; i < n; i++) { const c = (((a + w - prev - (i / n) * 6.2832) % 6.2832) + 6.2832) % 6.2832; if (c < p.spin - prev + 2 * w) return true; }
       return false;
     };
-    for (const t of this.trees) if (t.grow >= 1 && t.cd <= 0 && Math.abs(t.x - p.x) < 4 && Math.abs(t.z - p.z) < 4 && swept(t, 0.6)) {
+    for (const t of this.trees) if (t.grow >= 1 && t.cd <= 0 && Math.abs(t.x - p.x) < 5 && Math.abs(t.z - p.z) < 5 && swept(t, 0.6)) {
       this.chop(t, 1 + (n - 1) * 0.5);
-      if (t.grow < 0) this.drops('wood', t.x, t.z, 3);
+      if (t.grow < 0) this.drops('wood', t.x, t.z, 3 + this.pw('lumber'));
+      t.cd /= fast;
     }
     if (this.has('mine')) for (const c of this.crystals) if (c.grow >= 1 && c.cd <= 0 && swept(c, 0.8)) {
       this.chop(c, 1 + (n - 1) * 0.5, true);
       if (c.grow < 0) this.drops('gem', c.x, c.z, 3);
     }
     for (const b of this.bears) if (!b.dead && b.cd <= 0 && swept(b, 0.85 * b.s)) {
-      b.cd = 0.24;
+      b.cd = 0.24 / fast;
+      if (this.pw('ice')) { if (b.slow <= 0) this.burst(b.x, 1, b.z, 5, ['#6cd0ff', '#fff'], 3, 0.26); b.slow = 2; }
       if (!b.boss) { const d = dist(b, p) || 1; b.kx = ((b.x - p.x) / d) * 6; b.kz = ((b.z - p.z) / d) * 6; }
       this.hitBear(b, dmg, true);
+      if (this.pw('spark') && ++this.hits % 5 === 0) this.zap(b, dmg * 1.3, this.pw('spark') + 1);
     }
   }
-  get reach() { return 2 + 0.16 * (this.axes - 1); }
+  get reach() { return (2 + 0.16 * (this.axes - 1)) * (1 + 0.15 * this.pw('long')); }
   private chop(t: Target, dmg: number, gem = false) {
     t.hp -= dmg; t.shake = 1; t.cd = 0.2; sfx('chop');
     this.burst(t.x, gem ? 0.9 : 1.1, t.z, 5, gem ? ['#a98aff', '#d9caff'] : [...this.biome.leaf, '#c98450'], 4, 0.2);
@@ -855,7 +945,9 @@ export class Game {
     if (b.hp > 0) return;
     b.dead = 0.001;
     this.burst(b.x, 0.8, b.z, 12, ['#fff', '#e8ddd0'], 4, 0.5);
-    const n = FOES[b.foe].meat;
+    const n = FOES[b.foe].meat, p = this.player;
+    if (mine && this.pw('vamp') && !p.dead && p.hp < this.hpMax) { p.hp = Math.min(this.hpMax, p.hp + 3 * this.pw('vamp')); this.burst(p.x, 1.6, p.z, 4, ['#ff6b7a', '#fff'], 2, 0.24); }
+    if (b.horde && this.pw('loot') && !p.dead) { const v = Math.round((1 + this.wave * 0.2) * this.pw('loot') * this.mult); this.fly('cash', [b.x, 1, b.z], () => [p.x, 1.3, p.z], () => { if (!p.dead) this.cash += v; }, 0.5); }
     if (mine || !this.has('tower1')) this.drops('meat', b.x, b.z, n); else this.toPile('meat', b.x, b.z, n);
     if (b.boss && this.lives > 0) { this.shake = 1.5; sfx('win'); buzz(200); this.burst(b.x, 2, b.z, 60, ['#ffd23e', '#fff', '#ff8a1f', '#48bb4c'], 11, 0.4); }
   }
@@ -867,7 +959,7 @@ export class Game {
     for (const s of this.sides) s.pressed = false;
     for (let i = this.bears.length - 1; i >= 0; i--) {
       const b = this.bears[i];
-      b.flash = Math.max(0, b.flash - dt * 6); b.seen -= dt; b.cd -= dt; b.lunge = Math.max(0, b.lunge - dt);
+      b.flash = Math.max(0, b.flash - dt * 6); b.seen -= dt; b.cd -= dt; b.slow -= dt; b.lunge = Math.max(0, b.lunge - dt);
       if (b.dead) { b.dead += dt * 2.2; if (b.dead > 1) this.bears.splice(i, 1); continue; }
       const f = FOES[b.foe], d = dist(b, p);
       if (b.in && !this.inside(b)) b.in = false;
@@ -892,18 +984,23 @@ export class Game {
       else if (!line && Math.abs(b.x) < this.W + 2.4) { tx = Math.sign(b.x || 1) * (this.W + 2.8); tz = b.z - 3; }
       if (b.in) [tx, tz] = this.via(b, tx, tz);
       const dx = tx - b.x, dz = tz - b.z, dd = Math.hypot(dx, dz), stop = hunt || prey ? 1.05 * b.s + 0.35 : 0.35;
-      const sp = (hunt ? 3.7 : b.horde ? 3.2 : 2.6) * f.sp * this.biome.haste;
+      const sp = (hunt ? 3.7 : b.horde ? 3.2 : 2.6) * f.sp * this.biome.haste * (b.slow > 0 ? 1 - [0, 0.35, 0.5, 0.65][this.pw('ice')] * (b.s > 1.5 ? 0.5 : 1) : 1);
       if (dd > stop) { b.x += (dx / dd) * sp * dt; b.z += (dz / dd) * sp * dt; b.walk += sp * dt * 2.4; b.ry = turn(b.ry, Math.atan2(dx, dz), dt * 7); }
       else if (hunt || prey) b.ry = turn(b.ry, Math.atan2(dx, dz), dt * 9);
       if (line && !hunt && !wall.broken && off < 1.6 + b.s) {
         wall.pressed = true; b.ry = turn(b.ry, b.side === 'n' ? 0 : b.side === 'w' ? Math.PI / 2 : -Math.PI / 2, dt * 6);
-        if (b.lunge <= 0 && Math.random() < dt * 1.6) b.lunge = 0.4;
+        if (b.lunge <= 0 && Math.random() < dt * 1.6) {
+          b.lunge = 0.4;
+          if (this.pw('thorns')) { this.hitBear(b, this.unit * 0.07 * this.pw('thorns'), false); if (b.dead) continue; }
+        }
         // sem torre a cerca cai no dobro da velocidade: quem não compra nada sente a pressão
         this.hitWall(b.horde ? f.wall * (1 + this.wave * 0.07) * (this.has('tower1') ? 1 : 2) * dt : this.wave ? f.wall * 0.07 * dt : 0, wall); // ursos soltos só arranham
       }
       if (prey && dd <= stop + 0.35 && b.lunge <= 0) { b.lunge = 0.95; prey.hp -= f.dmg; this.burst(prey.x, 1, prey.z, 4, ['#fff'], 3); if (prey.hp <= 0) this.killHunter(prey); }
       if (hunt && !p.safe && dd <= stop + 0.35 && b.lunge <= -0 && b.cd < 0.1) {
-        b.lunge = 0.95; p.hp -= f.dmg * 0.75; p.hurt = 0; p.flash = 1; this.shake = Math.max(this.shake, 0.3); sfx('hurt', 120); buzz(25);
+        b.lunge = 0.95;
+        if (this.pw('shield') && !this.guard) { this.guard = [10, 7, 5][this.pw('shield') - 1]; this.say('Bloqueio!', p.x, 3, p.z); this.burst(p.x, 1.2, p.z, 14, ['#4aa8e8', '#fff'], 5); sfx('drop'); continue; }
+        p.hp -= f.dmg * 0.75; p.hurt = 0; p.flash = 1; this.shake = Math.max(this.shake, 0.3); sfx('hurt', 120); buzz(25);
         if (p.hp <= 0) this.die();
       }
       b.x += b.kx * dt; b.z += b.kz * dt; b.kx *= Math.exp(-8 * dt); b.kz *= Math.exp(-8 * dt);
@@ -1198,7 +1295,7 @@ export class Game {
     const sx = Math.round(this.focus.x * 4) / 4, sz = Math.round(this.focus.z * 4) / 4;
     this.sun.position.set(sx - 9, 26, sz + 7); this.sun.target.position.set(sx, 0, sz);
 
-    const all = [this.pTree, this.pStump, this.pCrystal, this.pBear, this.pLeg, this.pCrown, this.pWolf, this.pBoar, this.pArmor, this.pHunter, this.pBow, this.pXbow, this.pGun, this.pShot, this.pSweep, this.pMason, this.pFireman, this.pTrash, this.pBroom, ...this.pFolk, this.pJack, this.pMiner, this.pFoot, this.pAxe, this.pBolt, this.pChip, this.pBarBg, this.pBar, ...Object.values(this.pools)];
+    const all = [this.pTree, this.pStump, this.pCrystal, this.pBear, this.pLeg, this.pAlly, this.pScarf, this.pCrown, this.pWolf, this.pBoar, this.pArmor, this.pHunter, this.pBow, this.pXbow, this.pGun, this.pShot, this.pSweep, this.pMason, this.pFireman, this.pTrash, this.pBroom, ...this.pFolk, this.pJack, this.pMiner, this.pFoot, this.pAxe, this.pBolt, this.pChip, this.pBarBg, this.pBar, ...Object.values(this.pools)];
     for (const q of all) q.begin();
 
     // herói
@@ -1218,7 +1315,7 @@ export class Game {
         const n = Math.min(this.stackShown[r] = Math.min(this.carry[r], this.stackShown[r] + (this.stackShown[r] < this.carry[r] - 12 ? 1 : 0)), 34);
         for (let i = 0; i < n; i++) { const [x, y, z] = this.back(r, i); this.pools[r].add(x, y + this.hero.position.y, z, p.ry + (r === 'wood' ? 0 : i * 2.4), 0.82); }
       }
-      if (p.hp < 99) this.bar(p.x, 2.95, p.z, p.hp / 100, 1.5, '#58d65c');
+      if (p.hp < this.hpMax - 1) this.bar(p.x, 2.95, p.z, p.hp / this.hpMax, 1.5, '#58d65c');
     }
     // floresta: só o que aparece na tela
     for (const o of this.trees) if (this.seen(o.x, o.z)) {
@@ -1237,12 +1334,19 @@ export class Game {
       const sn = Math.sin(b.ry), cs = Math.cos(b.ry);
       const pool = b.foe === 'wolf' ? this.pWolf : b.foe === 'boar' ? this.pBoar : this.pBear, thin = b.foe === 'wolf' ? 0.62 : b.foe === 'boar' ? 0.8 : 1;
       pool.add(b.x + sn * L * 0.4, y, b.z + cs * L * 0.4, b.ry, sc, -L * 0.3, roll);
-      const f = b.flash, wh = b.foe === 'white', [fr, fg, fb] = wh ? [3, 9.2, 17] : this.biome.fur; pool.tint(fr + f * 2.2, fg + f * 1.1, fb + f);
+      const f = b.flash, wh = b.foe === 'white', [fr, fg, fb] = wh ? [3, 9.2, 17] : b.slow > 0 ? [0.75, 1.9, 3.6] : this.biome.fur; pool.tint(fr + f * 2.2, fg + f * 1.1, fb + f);
       if (b.foe === 'iron') this.pArmor.add(b.x + sn * L * 0.4, y, b.z + cs * L * 0.4, b.ry, sc, -L * 0.3, roll);
       if (!b.dead) for (const [lx, lz, k] of [[0.36, 0.55, 1], [-0.36, 0.55, -1], [0.36, -0.65, -1], [-0.36, -0.65, 1]]) { this.pLeg.add(b.x + (cs * lx * thin + sn * lz) * s, 0.63 * s * (thin < 0.7 ? 0.95 : 1), b.z + (-sn * lx * thin + cs * lz) * s, b.ry, s * thin, w * k - (lz > 0 ? L : 0)); this.pLeg.tint(fr, fg, fb); }
       if (b.boss && !b.dead) this.pCrown.add(b.x + sn * 0.95 * s, 1.74 * s, b.z + cs * 0.95 * s, b.ry, s * 0.9);
       if (!b.dead && b.hp < b.max && (b.s > 1.5 || b.seen > 0)) this.bar(b.x, 2.25 * s, b.z, b.hp / b.max, b.s > 1.5 ? 3.2 : 1.4, '#ff5247');
     }
+    for (const w of this.allies) {
+      const m = Math.sin(w.walk) * 0.55, sn = Math.sin(w.ry), cs = Math.cos(w.ry), y = Math.abs(Math.cos(w.walk)) * 0.06, x = w.x + sn * w.bite * 0.35, z = w.z + cs * w.bite * 0.35;
+      this.pAlly.add(x, y, z, w.ry, 0.95, -w.bite * 0.3); this.pAlly.tint(2.1, 1.9, 1.7);
+      this.pScarf.add(x, y, z, w.ry, 0.95, -w.bite * 0.3);
+      for (const [lx, lz, k] of [[0.22, 0.52, 1], [-0.22, 0.52, -1], [0.22, -0.62, -1], [-0.22, -0.62, 1]]) { this.pLeg.add(w.x + (cs * lx + sn * lz) * 0.95, 0.57, w.z + (-sn * lx + cs * lz) * 0.95, w.ry, 0.6, m * k); this.pLeg.tint(2.1, 1.9, 1.7); }
+    }
+    if (this.pw('shield') && !this.guard && !p.dead) for (let i = 0; i < 3; i++) this.pChip.add(p.x + Math.sin(t * 2 + i * 2.1) * 0.95, 1.2, p.z + Math.cos(t * 2 + i * 2.1) * 0.95, t, 0.3, 0, 0, undefined, '#6cd0ff');
     // gente
     const folk = (pool: Pool, x: number, z: number, ry: number, walk: number, moving = true) => {
       const w = Math.sin(walk) * 0.6 * +moving; pool.add(x, Math.abs(Math.cos(walk)) * 0.08 * +moving, z, ry, 1.05);
