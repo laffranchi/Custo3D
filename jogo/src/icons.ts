@@ -13,6 +13,12 @@ const raw: Record<string, string> = {
   flame: `<g ${S}><path d="M32 5q20 18 18 34T32 59 14 40q0-10 8-17 2 7 6 8 0-14 4-26z" fill="#ff7a1f"/></g><path d="M32 32q10 9 8 17t-8 8-8-8 8-17z" fill="#ffe05c"/>`,
   crown: `<g ${S}><path d="M8 50 5 18l14 12L32 9l13 21 14-12-3 32z" fill="#ffc52e"/></g><circle cx="32" cy="39" r="5" fill="#e0475c"/>`,
   expand: `<g ${S} fill="#fff"><path d="M32 4 42 16H36V26H28V16H22zM32 60 22 48H28V38H36V48H42zM4 32 16 22V28H26V36H16V42zM60 32 48 42V36H38V28H48V22z"/></g>`,
+  hunter: `<g ${S}><path d="M10 58q0-20 20-20t20 20z" fill="#3f8a43"/><circle cx="30" cy="28" r="12" fill="#ffcf9f"/><path d="M14 26 32 6q14 6 14 20-16-7-32 0z" fill="#2f6b35"/><path d="M34 12 50 4l-6 14z" fill="#e8474a"/><path d="M48 24q14 14 2 32" fill="none" stroke="#2b2430" stroke-width="7"/><path d="M48 24q14 14 2 32" fill="none" stroke="#ffc23c" stroke-width="3"/></g>`,
+  wall: `<g ${S}><path d="M6 56V20h10v-8h10v8h12v-8h10v8h10v36z" fill="#a9afc4"/><path d="M6 32h52M6 44h52M24 20v12M42 20v12M16 32v12M32 32v12M48 32v12M24 44v12M42 44v12" fill="none" stroke-width="2.5"/></g>`,
+  xbow: `<g ${S}><path d="M32 60V12" stroke-width="12"/><path d="M32 60V12" stroke="#b87542" stroke-width="6"/><path d="M6 32Q14 14 32 14t26 18" fill="none" stroke-width="10"/><path d="M6 32Q14 14 32 14t26 18" fill="none" stroke="#ffc23c" stroke-width="5"/><path d="M6 32 32 44 58 32" fill="none" stroke="#fff"/><path d="m24 12 8-10 8 10z" fill="#eef3fb"/></g>`,
+  gun: `<g ${S}><path d="M6 44 22 34l8 6-12 14z" fill="#b87542"/><path d="M20 34 48 14l8 10-28 18z" fill="#8f96ad"/><path d="m46 8 16 18-8 4-14-16z" fill="#c9cfe0"/></g>`,
+  cannon: `<g ${S}><path d="M10 28 46 10l10 18-36 20z" fill="#565c74"/><path d="m44 7 7-3 11 21-7 4z" fill="#8f96ad"/><circle cx="24" cy="46" r="13" fill="#b87542"/><circle cx="24" cy="46" r="4" fill="#ffd66b"/></g>`,
+  anvil: `<g ${S}><path d="M4 18h54v10q-14 2-18 12l6 12H18l6-12Q22 30 4 26z" fill="#8f96ad"/><path d="m30 2 3 7 7 1-5 5" fill="#ffc23c"/></g>`,
   sound: `<path d="M8 24h12L36 10v44L20 40H8z" fill="#fff"/><path d="M44 22q8 10 0 20M51 14q14 18 0 36" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
   mute: `<path d="M8 24h12L36 10v44L20 40H8z" fill="#fff"/><path d="m44 24 14 16m0-16L44 40" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
 };

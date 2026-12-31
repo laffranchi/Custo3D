@@ -29,10 +29,29 @@ export function hint(t: string) {
   if (t) $('hint').textContent = t;
   $('hint').classList.toggle('on', !!t);
 }
-export function modal(title: string, text: string, btn: string, go: () => void) {
+export function modal(title: string, text: string, btn: string, go: () => void, alt?: string, onAlt?: () => void) {
   $('mTitle').textContent = title; $('mText').textContent = text; $('mGo').textContent = btn;
+  $('mAlt').textContent = alt ?? ''; $('mAlt').hidden = !alt;
   $('modal').hidden = false;
-  $('mGo').onclick = () => { $('modal').hidden = true; go(); };
+  const close = (f?: () => void) => () => { $('modal').hidden = true; f?.(); };
+  $('mGo').onclick = close(go); $('mAlt').onclick = close(onAlt);
+}
+/** Faixa única no topo: conta o tempo até a horda e, durante ela, quanto falta vencer. */
+export function waveBar(show: boolean, n = 0, k = 0, fight = false) {
+  const el = $('wave');
+  el.hidden = !show;
+  if (!show) return;
+  const t = 'Horda ' + n;
+  if (el.firstElementChild!.textContent !== t) el.firstElementChild!.textContent = t;
+  el.classList.toggle('fight', fight);
+  (el.lastElementChild!.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+}
+let bannerT = 0;
+export function banner(title: string, sub: string) {
+  const el = $('banner');
+  el.children[0].textContent = title; el.children[1].textContent = sub;
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  clearTimeout(bannerT); bannerT = window.setTimeout(() => el.classList.remove('on'), 2400);
 }
 
 /** Joystick flutuante: aparece onde o dedo encosta. Teclado também funciona. */

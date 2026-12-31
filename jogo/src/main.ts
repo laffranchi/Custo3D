@@ -29,9 +29,11 @@ function start(save: Save | null, level = 1) {
   game.load(save, level);
   game.onWin = () => setTimeout(() => {
     paused = true;
+    game.over = false;
+    persist();
     const next = game.level + 1;
-    store.set(KEY, { v: 1, level: next, cash: 0, carry: { wood: 0, meat: 0, gem: 0 }, pile: { wood: 0, meat: 0, gem: 0 }, table: { wood: 0, meat: 0, gem: 0 }, bank: 0, owned: [], paid: {} } satisfies Save);
-    modal('Vila salva!', `O Urso-Rei caiu. Na floresta ${next} os ursos são mais fortes e tudo vende por ${25 * (next - 1)}% a mais.`, 'Próxima floresta', () => { start(null, next); paused = false; });
+    modal('Urso-Rei vencido!', `Sua vila resistiu a ${game.wave} hordas. Continue aqui, com hordas cada vez maiores, ou recomece na floresta ${next}, onde tudo vende por ${25 * (next - 1)}% a mais.`,
+      'Continuar na vila', () => { paused = false; }, 'Ir para a próxima floresta', () => { start(null, next); paused = false; persist(); });
   }, 2600);
   resize();
 }
