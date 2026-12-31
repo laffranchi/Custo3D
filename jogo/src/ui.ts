@@ -66,15 +66,17 @@ export function info(d: { icon: string; name: string; text: string; status: stri
 }
 let tipNow = '', tipStep = -1;
 /** Lição do tutorial: fica no lugar das dicas e do cartão de melhoria. */
-export function tip(d: { icon: string; text: string; n: number; of: number } | null) {
-  const key = d ? d.n + d.text : '';
+export function tip(d: { icon: string; part: string; text: string; n: number; of: number; ask: boolean; bar: boolean } | null) {
+  const key = d ? d.n + d.text + d.ask : '';
   if (key === tipNow) return;
   tipNow = key;
   const el = $('tip');
-  el.classList.toggle('on', !!d); $('ghost').classList.toggle('on', d?.n === 0); $('wave').classList.toggle('look', d?.icon === 'wall');
+  el.classList.toggle('on', !!d); $('ghost').classList.toggle('on', d?.n === 0); $('wave').classList.toggle('look', !!d?.bar);
   if (!d) { tipStep = -1; return; }
+  el.classList.toggle('ask', d.ask); $('tOk').hidden = !d.ask;
+  ($('tBar').firstElementChild as HTMLElement).style.transform = `scaleX(${(d.n + 1) / d.of})`;
   if (d.n !== tipStep) { tipStep = d.n; el.children[0].innerHTML = svg(d.icon); el.classList.remove('new'); void el.offsetWidth; el.classList.add('new'); }
-  el.querySelector('small')!.textContent = `Tutorial: ${d.n + 1} de ${d.of}`;
+  el.querySelector('small')!.textContent = d.part;
   el.querySelector('b')!.textContent = d.text;
 }
 export interface Screen { title: string; text: string; btn: string; go: () => void; mid?: string; onMid?: () => void; alt?: string; onAlt?: () => void; alt2?: string; onAlt2?: () => void; tips?: { icon: string; text: string }[] }

@@ -4,7 +4,7 @@ import { Game, type Save } from './game';
 import { loadIcons, svg } from './icons';
 import { biome, LAST_WAVE } from './config';
 import { type Hero, SKILL_COST, SKILLS, starsFor, WIN_STARS } from './hero';
-import { TIPS } from './tutorial';
+import { builtBefore, LESSONS, RECAP } from './tutorial';
 import { $, bindInput, input, modal, sheet } from './ui';
 
 const KEY = 'lenha-e-brasa';
@@ -37,19 +37,18 @@ const fresh = (level: number): Save => ({ v: 1, level, cash: 25 * (hero.up.purse
 /** Lição em que o jogador novo está; -1 depois de terminar ou pular. */
 const LESSON = KEY + '-tutorial';
 let lesson = -1;
-/** Treino de quem já tem vila: nada do que acontece nele é salvo. */
+/** Mundo do tutorial: nada do que acontece nele vai para a vila de verdade. */
 let practice = false;
 function start(save: Save) {
   game?.dispose();
   game = new Game(save.level, practice ? { stars: 0, up: {} } : hero);
-  game.lesson = practice ? 0 : lesson;
+  if (practice) game.lesson = Math.max(0, lesson);
   game.load(save);
   const g = game;
-  g.onLesson = n => {
-    if (!practice) { lesson = n; store.set(LESSON, n); persist(); }
-    if (n < 0) setTimeout(() => { if (g === game) { paused = true; ready(); } }, 2600);
-  };
-  if (practice) { resize(); return; }
+  if (practice) {
+    g.onLesson = n => { if (lesson >= 0) { lesson = n; store.set(LESSON, n); } if (n < 0) { paused = true; ready(); } };
+    g.enter(g.lesson); resize(); return;
+  }
   g.onDeath = () => { if (g.lives > 0) persist(); else store.set(KEY, null); }; // fechar o app não devolve a vida
   g.onStars = n => { hero.stars += n; keepHero(); persist(); }; // juntos: fechar o app não repete nem perde o prêmio
   g.onLose = () => { paused = true; lost(Math.max(0, g.wave - Number(g.fight)), g.stars); };
@@ -60,24 +59,25 @@ function start(save: Save) {
   };
   resize();
 }
-const persist = () => { if (game && !game.over && !practice) store.set(KEY, game.save()); };
+const persist = () => { if (game && !game.over && !practice && lesson < 0) store.set(KEY, game.save()); };
 
 const soundBtn = $('sound');
 const setSound = (on: boolean) => { audio.on = on; soundBtn.innerHTML = svg(on ? 'sound' : 'mute'); soundBtn.setAttribute('aria-pressed', String(on)); store.set(KEY + '-som', on); };
 soundBtn.onclick = () => { unlock(); setSound(!audio.on); };
 
 const play = () => { unlock(); paused = false; last = performance.now(); };
-/** Fim do tutorial: o que falta saber, em quatro dicas. */
-const ready = () => modal({ title: 'Você está pronto!', text: '', tips: TIPS, btn: practice ? 'Voltar ao início' : 'Continuar', go: practice ? leave : play });
-/** Sai do treino e devolve a vila salva. */
-function leave() { practice = false; start(store.get<Save>(KEY) ?? fresh(1)); paused = true; home(); }
-function train() { practice = true; start(fresh(1)); play(); }
-$('tSkip').onclick = () => {
-  if (practice) return leave();
-  lesson = -1; store.set(LESSON, -1); game.lesson = -1; persist();
-};
+/** Fim do tutorial: o caminho dos primeiros minutos na vila de verdade. */
+const ready = () => modal({ title: 'Você está pronto!', text: 'Agora é na sua vila, valendo.', tips: RECAP, btn: store.get<Save>(KEY) ? 'Ir para a minha vila' : 'Começar a minha vila', go: leave });
+/** Sai do mundo do tutorial. Quem é novo já entra na própria vila; quem tem vila volta ao início. */
+function leave() {
+  practice = false; const save = store.get<Save>(KEY); store.set(LESSON, lesson = -1);
+  if (!save) return begin(1);
+  start(save); paused = true; home();
+}
+function train() { practice = true; start({ ...fresh(1), cash: 0, owned: builtBefore(Math.max(0, lesson)) }); play(); }
+$('tSkip').onclick = leave;
+$('tOk').onclick = () => { unlock(); game.understood(); };
 const begin = (level: number) => {
-  if (lesson >= 0) lesson = 0;
   start(fresh(level)); persist(); play();
 };
 /** Botão do herói: só aparece depois da primeira estrela, para não poluir o começo. */
@@ -104,7 +104,7 @@ function won(next: number, stars: number) {
 /** Pede confirmação antes de apagar o progresso; desistir volta à tela anterior. */
 const askRestart = (back: () => void) => modal({ title: 'Recomeçar?', text: 'Você perde a vila e as melhorias. O herói e as estrelas continuam.', btn: 'Não, voltar', go: back, alt: 'Sim, apagar e recomeçar', onAlt: () => begin(1) });
 function pauseMenu() {
-  if (practice) { paused = true; modal({ title: 'Pausa', text: 'Você está no tutorial. A sua vila está guardada.', btn: 'Continuar', go: play, alt: 'Sair do tutorial', onAlt: leave }); return; }
+  if (practice) { paused = true; modal({ title: 'Pausa', text: `Tutorial: lição ${game.lesson + 1} de ${LESSONS.length}.`, btn: 'Continuar', go: play, alt: 'Sair do tutorial', onAlt: leave }); return; }
   paused = true; persist();
   modal({ title: 'Pausa', text: `${biome(game.level).name}. Horda ${game.wave + Number(!game.fight)}, com ${game.lives} ${game.lives === 1 ? 'vida' : 'vidas'}.`, btn: 'Continuar', go: play, ...heroBtn(pauseMenu), alt: 'Recomeçar do zero', onAlt: () => askRestart(pauseMenu) });
 }
@@ -116,7 +116,7 @@ function home() {
   modal({
     title: 'Lenha & Brasa',
     text: seen ? `${biome(save.level).name}: ${save.owned.length ? 'sua vila está esperando.' : 'uma nova vila espera por você.'}` : 'Corte, cace e venda para erguer uma vila no meio da floresta dos ursos.',
-    btn: seen ? 'Continuar' : 'Jogar', go: play, ...heroBtn(home),
+    btn: seen ? 'Continuar' : 'Jogar', go: lesson >= 0 ? train : play, ...heroBtn(home),
     ...(seen && { alt: 'Ver o tutorial', onAlt: train, alt2: 'Recomeçar do zero', onAlt2: () => askRestart(home) }),
   });
 }
@@ -149,6 +149,7 @@ async function boot() {
     hero.stars = sum(Math.min(save.wave ?? 0, LAST_WAVE)) + (save.level - 1) * (sum(LAST_WAVE) + WIN_STARS); keepHero();
   }
   lesson = store.get<number>(LESSON) ?? (save || h ? -1 : 0); // quem já jogou não recebe o tutorial sozinho
+  if (lesson >= LESSONS.length) lesson = 0;
   start(save ?? fresh(1));
   addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); suspend(); } else if (!paused) unlock(); });

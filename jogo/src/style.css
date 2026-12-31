@@ -101,10 +101,19 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 @media(prefers-reduced-motion:reduce){.card{animation:none}}
 #mAlt2{margin-top:0}
 #mText:empty{display:none}
-#tip{position:fixed;left:50%;bottom:calc(var(--b) + 4vh);width:min(calc(100vw - 24px),430px);display:flex;align-items:center;gap:11px;padding:11px 12px 12px;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 4px 0 #2b243055;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,16px);transition:opacity .2s,transform .25s,visibility .2s}
+#tip{position:fixed;left:50%;bottom:calc(var(--b) + 4vh);width:min(calc(100vw - 24px),430px);display:flex;flex-wrap:wrap;align-items:center;gap:0 11px;padding:11px 12px 17px;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 4px 0 #2b243055;pointer-events:none;opacity:0;visibility:hidden;transform:translate(-50%,16px);transition:opacity .2s,transform .25s,visibility .2s}
 #tip.on{opacity:1;visibility:visible;transform:translateX(-50%)}
 #tip.new{animation:tip .4s cubic-bezier(.3,1.6,.5,1)}
 @keyframes tip{from{transform:translateX(-50%) scale(.9)}}
+#tip>i{flex:none}
+#tip.ask{box-shadow:0 0 0 4px #ffd23e,0 6px 0 4px #b98a12}
+#tip.ask b{font-size:18px}
+#tOk{flex:1 0 100%;pointer-events:auto;margin-top:11px;min-height:50px;font:inherit;font-size:22px;color:#fff;background:#3fb54a;border:0;border-radius:15px;box-shadow:0 4px 0 #23752d;-webkit-text-stroke:4px #1d5c27;paint-order:stroke fill}
+#tOk:active{transform:translateY(3px);box-shadow:0 1px 0 #23752d}
+#tOk[hidden]{display:none}
+#tOk:focus-visible,#tSkip:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
+#tBar{position:absolute;left:18px;right:18px;bottom:7px;height:4px;border-radius:2px;background:#e6e2ec;overflow:hidden}
+#tBar i{display:block;height:100%;background:#3fb54a;transform-origin:left;transition:transform .4s}
 #tip svg{display:block;width:50px;height:50px}
 #tip div{flex:1;min-width:0}
 #tip small{display:block;font-size:15px;color:#23752d}
@@ -121,3 +130,4 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;backgrou
 #mTips li{display:flex;align-items:center;gap:11px;padding:9px 13px 9px 10px;border-radius:16px;background:#fff;color:var(--ink);font-family:system-ui,sans-serif;font-weight:600;font-size:16px;line-height:1.25}
 #mTips svg{flex:none;width:36px;height:36px}
 @media(orientation:landscape) and (max-height:560px){#mTips{grid-template-columns:1fr 1fr;margin-bottom:14px}#mAlt,#mAlt2{padding:7px 16px}#ghost{bottom:42vh}}
+@media(orientation:landscape) and (max-height:560px){#tip.ask{width:min(calc(100vw - 24px),560px)}#tOk{flex:none;margin:0 0 0 auto;padding:0 22px;min-height:44px}#tip.ask div{flex-basis:60%}}
