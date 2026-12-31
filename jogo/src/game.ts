@@ -59,6 +59,7 @@ export class Game {
   ranks: Record<string, number> = {};
   wall = 1; // saúde da muralha, de 0 a 1
   broken = false;
+  private breached = false; // a muralha já custou uma vida nesta horda
   private queue: Foe[] = [];
   private hordeSize = 1;
   private hunters: Hunter[] = [];
@@ -521,6 +522,7 @@ export class Game {
     this.bears.push({ x, z, hp, max: hp, ry: 0, s: f.s * (f.s > 1.5 ? 1 : rnd(0.9, 1.07)), cd: 0, flash: 0, seen: 0, walk: rnd(0, 6), slot: boss ? 0 : rnd(-H + 1, H - 1), foe, boss, horde, in: false, dead: 0, lunge: 0, kx: 0, kz: 0 });
   }
   private startHorde() {
+    this.breached = false;
     const w = ++this.wave, n = Math.min(40, 3 + Math.round(w * 1.8)), q: Foe[] = [];
     for (let i = 0; i < n; i++) {
       const k = Math.random();
@@ -574,11 +576,15 @@ export class Game {
     if (this.broken) return;
     if (!dmg) return;
     this.wallCalm = 0; this.wall -= dmg / this.wallMax;
-    if (this.wall < 0.4 && !this.warned) { this.warned = true; banner('A muralha está cedendo!', 'Ataque os ursos ou conserte com lenha'); sfx('hurt'); buzz(120); }
+    if (this.wall < 0.4 && !this.warned) { this.warned = true; banner('A muralha está cedendo!', this.breached ? 'Ataque os ursos ou conserte com lenha' : 'Se ela cair, você perde uma vida'); sfx('hurt'); buzz(120); }
     if (this.wall > 0) return;
     this.wall = 0; this.broken = true; this.shake = 1.3; buzz(200); sfx('roar');
-    banner('A muralha caiu!', 'Leve lenha até ela para consertar');
     for (let x = -H; x <= H; x += 0.8) this.burst(x, 0.8, -this.N, 5, ['#a85a3a', '#e39a68', '#fff'], 7, 0.4);
+    if (this.breached || this.lives <= 0) { banner('A muralha caiu!', 'Leve lenha até ela para consertar'); return; }
+    this.breached = true; this.lives--;
+    banner('A muralha caiu!', this.lives > 1 ? `Restam ${this.lives} vidas: conserte com lenha` : this.lives ? 'Última vida: conserte com lenha' : 'Suas vidas acabaram');
+    if (!this.lives) { this.over = true; this.player.dead = 1.6; this.player.hp = 0; }
+    this.onDeath();
   }
 
   // ---------- efeitos ----------
@@ -783,7 +789,8 @@ export class Game {
       if (line && !hunt && !this.broken && b.z > -N - 1.6 - b.s) {
         pressed = true; b.ry = turn(b.ry, 0, dt * 6);
         if (b.lunge <= 0 && Math.random() < dt * 1.6) b.lunge = 0.4;
-        this.hitWall(b.horde ? f.wall * (1 + this.wave * 0.07) * dt : this.wave ? f.wall * 0.07 * dt : 0); // ursos soltos só arranham
+        // sem torre a cerca cai no dobro da velocidade: quem não compra nada sente a pressão
+        this.hitWall(b.horde ? f.wall * (1 + this.wave * 0.07) * (this.has('tower1') ? 1 : 2) * dt : this.wave ? f.wall * 0.07 * dt : 0); // ursos soltos só arranham
       }
       if (prey && dd <= stop + 0.35 && b.lunge <= 0) { b.lunge = 0.95; prey.hp -= f.dmg; this.burst(prey.x, 1, prey.z, 4, ['#fff'], 3); if (prey.hp <= 0) this.killHunter(prey); }
       if (hunt && !p.safe && dd <= stop + 0.35 && b.lunge <= -0 && b.cd < 0.1) {
@@ -818,8 +825,11 @@ export class Game {
       const a = rnd(0, 6.3), d = rnd(1.5, 4); this.fly(k, [p.x, 1, p.z], () => [p.x + Math.sin(a) * d, -0.6, p.z + Math.cos(a) * d], undefined, rnd(0.5, 0.9));
     }
     this.carry = zero(); this.stackShown = zero(); this.cash = 0;
-    this.lives--;
-    if (this.lives > 0) banner(this.lives === 1 ? 'Última vida!' : `Restam ${this.lives} vidas`, lost || money ? 'Perdeu a carga e o dinheiro que levava' : 'Cuidado com os ursos');
+    // a mesma invasão não cobra duas vidas
+    const spared = this.broken && this.breached;
+    if (!spared) this.lives--;
+    if (spared) banner('Você caiu!', 'Perdeu a carga e o dinheiro que levava');
+    else if (this.lives > 0) banner(this.lives === 1 ? 'Última vida!' : `Restam ${this.lives} vidas`, lost || money ? 'Perdeu a carga e o dinheiro que levava' : 'Cuidado com os ursos');
     else this.over = true;
     this.onDeath();
   }
