@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Muralha</title>
+<meta name="description" content="Muralha: jogo de estratégia medieval para celular. Evolua uma vila por quatro eras, monte um exército e resista ao reino rival.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#7cc653">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Jogo Muralha"></canvas>
+<div id="alarm" aria-hidden="true"></div>
+<div id="float" aria-hidden="true"></div>
+<div id="hud">
+  <div id="left"><button id="sound" aria-label="Ligar ou desligar o som"></button><button id="pause" aria-label="Pausar o jogo"></button></div>
+  <div id="res"></div>
+</div>
+<div id="wave" hidden><b></b><i><i></i></i><div id="coreHp" role="img" hidden><u></u><i><i></i></i></div></div>
+<div id="scout" role="status" hidden></div>
+<div id="edge" aria-hidden="true" hidden></div>
+<div id="banner" role="status"><b></b><span></span></div>
+<p id="hint" role="status"></p>
+<div id="info" role="status"><i></i><div><b></b><span></span><em></em></div><div id="acts" hidden></div></div>
+<button id="order" hidden></button>
+<div id="ghost" aria-hidden="true"><i></i></div>
+<div id="tip" role="status"><i></i><div><small></small><b></b></div><button id="tSkip">Pular</button><button id="tOk" hidden>Entendi</button><u id="tBar" aria-hidden="true"><i></i></u></div>
+<div id="stick"><i></i></div>
+<div id="era" role="status"></div>
+<div id="modal" hidden>
+  <section>
+    <h1 id="mTitle"></h1>
+    <p id="mText"></p>
+    <ul id="mTips"></ul>
+    <button id="mGo"></button>
+    <button id="mAlt" hidden></button>
+    <button id="mAlt2" hidden></button>
+  </section>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
